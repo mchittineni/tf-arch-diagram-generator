@@ -29,7 +29,7 @@ npx tf-arch-diagram-generator render plan.json -o arch.svg # standalone SVG, no 
 - **Perimeter-snapped connectors & relationship styling** — Connectors snap directly to outer card perimeters with clearance offsets so arrowheads never bury under cards. Styles distinguish traffic flows (solid blue/purple), security/encryption (dashed amber with security markers), VPC/VNet peering, and resource dependencies.
 - **Directional spotlighting & edge labels** — Hovering or selecting any resource highlights inbound (blue) vs outbound (violet) paths while dimming unrelated architecture. Edge labels can be toggled in one click or inspected via interactive edge tooltips.
 - **Connected links inspector** — Resource Inspector drawer includes an interactive **Connected Links** list showing all inbound and outbound architecture connections with one-click canvas navigation to peer nodes.
-- **Plan-aware** — `+ create`, `~ update`, `- destroy` badges on every node, with attribute-level before/after diffs in the inspector.
+- **Plan-aware** — `+ create`, `~ update`, `± replace`, `- destroy` badges on every node, with attribute-level before/after diffs in the inspector.
 - **Native provider vocabulary** — a GCP resource reads "VPC Network / Subnetwork / Zone / Labels"; an Azure one reads "Virtual Network / Subnet / Location / Resource Group".
 - **Headless rendering** — `tf-arch render` produces SVG in pure Node. No browser, no Puppeteer. Good for CI and for committing diagrams next to your modules.
 - **Hardened local viewer** — `tf-arch serve` binds to loopback, validates the Host header (blocks DNS rebinding), sends a strict Content-Security-Policy, allows only GET/HEAD, and contains file access to the built assets (symlinks included).

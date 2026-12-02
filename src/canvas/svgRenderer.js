@@ -7,11 +7,12 @@
 export const ACTION_COLORS = {
   create: '#10b981',
   update: '#f59e0b',
+  replace: '#a855f7',
   delete: '#ef4444',
   noop: '#64748b'
 };
 
-const ACTION_SYMBOLS = { create: '+', update: '~', delete: '-', noop: '•' };
+const ACTION_SYMBOLS = { create: '+', update: '~', replace: '±', delete: '-', noop: '•' };
 
 /** Rendered size of a service icon inside a node card, in user units. */
 export const ICON_SIZE = 34;
@@ -347,6 +348,7 @@ function renderLegend(x, y) {
   const actions = [
     ['create', 'Create (+)'],
     ['update', 'Modify (~)'],
+    ['replace', 'Replace (±)'],
     ['delete', 'Destroy (-)'],
     ['noop', 'Unchanged']
   ];

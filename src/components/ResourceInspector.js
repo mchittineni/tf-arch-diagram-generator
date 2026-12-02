@@ -43,6 +43,7 @@ export class ResourceInspector {
     const actionLabels = {
       create: 'Create (+)',
       update: 'Update (~)',
+      replace: 'Replace (±)',
       delete: 'Destroy (-)',
       noop: 'No change'
     };

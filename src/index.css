@@ -36,6 +36,10 @@
   --action-update-bg: rgba(245, 158, 11, 0.15);
   --action-update-border: rgba(245, 158, 11, 0.4);
 
+  --action-replace: #a855f7;
+  --action-replace-bg: rgba(168, 85, 247, 0.15);
+  --action-replace-border: rgba(168, 85, 247, 0.4);
+
   --action-delete: #ef4444;
   --action-delete-bg: rgba(239, 68, 68, 0.15);
   --action-delete-border: rgba(239, 68, 68, 0.4);
@@ -195,6 +199,12 @@ body {
   background: var(--action-update-bg);
   color: var(--action-update);
   border: 1px solid var(--action-update-border);
+}
+
+.stat-pill.replace {
+  background: var(--action-replace-bg);
+  color: var(--action-replace);
+  border: 1px solid var(--action-replace-border);
 }
 
 .stat-pill.delete {
