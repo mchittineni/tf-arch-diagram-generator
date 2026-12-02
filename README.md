@@ -79,6 +79,7 @@ tf-arch inspect <plan.json> [options]   Print a plan summary
 
   render   -o, --out <file>     Output path (default: architecture.svg)
            -t, --title <text>   Diagram title (default: derived from the file name)
+               --no-edge-labels Draw connections without their text labels
   serve    -p, --port <number>  Port (default: 5173; 0 picks a free port)
                --host <host>    Bind address (default: 127.0.0.1 — anything else exposes the plan)
                --open           Open the viewer in your default browser
