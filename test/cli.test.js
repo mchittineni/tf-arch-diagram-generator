@@ -37,6 +37,24 @@ test('tf-arch render writes a standalone SVG', () => {
   fs.rmSync(outDir, { recursive: true, force: true });
 });
 
+test('tf-arch render --no-edge-labels keeps the connections but drops their labels', () => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-arch-'));
+  const labelled = path.join(outDir, 'labelled.svg');
+  const plain = path.join(outDir, 'plain.svg');
+
+  run(['render', examplePlan, '--out', labelled]);
+  run(['render', examplePlan, '--out', plain, '--no-edge-labels']);
+
+  const count = (svg, re) => (svg.match(re) || []).length;
+  const a = fs.readFileSync(labelled, 'utf8');
+  const b = fs.readFileSync(plain, 'utf8');
+  assert.ok(count(a, /edge-label-badge/g) > 0, 'labels are drawn by default');
+  assert.equal(count(b, /edge-label-badge/g), 0, 'no labels with --no-edge-labels');
+  assert.equal(count(b, /class="edge-path/g), count(a, /class="edge-path/g), 'the same connections are drawn');
+  assert.throws(() => run(['inspect', examplePlan, '--no-edge-labels']), (err) => /not valid for inspect/.test(err.stderr));
+  fs.rmSync(outDir, { recursive: true, force: true });
+});
+
 test('tf-arch inspect --json reports providers and resources', () => {
   const report = JSON.parse(run(['inspect', examplePlan, '--json']));
   assert.equal(report.stats.total, report.resources.length);

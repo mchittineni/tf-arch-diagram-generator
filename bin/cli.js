@@ -116,6 +116,7 @@ Usage
 Options
   render   -o, --out <file>     Output path (default: architecture.svg)
            -t, --title <text>   Diagram title (default: derived from the file name)
+               --no-edge-labels Draw connections without their text labels
   serve    -p, --port <number>  Port (default: 5173; 0 picks a free port)
                --host <host>    Bind address (default: 127.0.0.1 — anything else exposes the plan)
                --open           Open the viewer in your default browser
@@ -138,10 +139,10 @@ Examples
 /** Which options each command understands; anything else is a mistake worth flagging. */
 const COMMAND_OPTIONS = {
   serve: ['port', 'host', 'open', 'title'],
-  render: ['out', 'title'],
+  render: ['out', 'title', 'edgeLabels'],
   inspect: ['json']
 };
-const OPTION_FLAGS = { out: '--out', title: '--title', port: '--port', host: '--host', open: '--open', json: '--json' };
+const OPTION_FLAGS = { out: '--out', title: '--title', port: '--port', host: '--host', open: '--open', json: '--json', edgeLabels: '--no-edge-labels' };
 
 function parsePort(raw, flag) {
   const port = Number(raw);
@@ -178,6 +179,7 @@ function parseArgs(argv) {
       case '--host': options.host = takeValue(); break;
       case '--open': options.open = true; break;
       case '--json': options.json = true; break;
+      case '--no-edge-labels': options.edgeLabels = false; break;
       case '-h': case '--help': options.help = true; break;
       case '-v': case '--version': options.version = true; break;
       default:
@@ -240,10 +242,10 @@ function readPlan(planPath) {
   }
 }
 
-function buildDiagram(plan, title) {
+function buildDiagram(plan, title, { edgeLabels = true } = {}) {
   const parsed = parseTerraformPlan(plan);
   const layout = computeArchitectureLayout(parsed);
-  return { parsed, layout, svg: renderStandaloneSvg(layout, { title }) };
+  return { parsed, layout, svg: renderStandaloneSvg(layout, { title, edgeLabels }) };
 }
 
 const unmodelledResources = (parsed) => parsed.nodes.filter(n => n.providerId === 'unknown');
@@ -278,7 +280,7 @@ function commandRender(positionals, options) {
     || (planPath === STDIN || path.basename(planPath) === 'plan.json'
       ? 'Terraform Architecture'
       : `Terraform Architecture — ${path.basename(planPath)}`);
-  const { parsed, svg } = buildDiagram(readPlan(planPath), title);
+  const { parsed, svg } = buildDiagram(readPlan(planPath), title, { edgeLabels: options.edgeLabels !== false });
   reportPlanCaveats(parsed, planPath);
 
   // Write first and classify the failure afterwards: probing the path before

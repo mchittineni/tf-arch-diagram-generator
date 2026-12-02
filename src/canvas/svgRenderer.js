@@ -323,7 +323,7 @@ function stripProviderPrefix(type) {
  * Builds a complete, standalone SVG document for a computed layout — used by
  * `tf-arch render` and by the in-app export.
  */
-export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background = '#0b1120', legend = true } = {}) {
+export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background = '#0b1120', legend = true, edgeLabels = true } = {}) {
   const { bounds, containers, edges, nodes } = layout;
   const padding = 40;
   const width = bounds.width;
@@ -336,7 +336,7 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
   <text x="${padding}" y="36" fill="#f8fafc" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(title)}</text>
   <g transform="translate(0, 26)">
     <g class="containers-layer">${renderContainers(containers)}</g>
-    <g class="edges-layer">${renderEdges(edges)}</g>
+    <g class="edges-layer">${renderEdges(edges, { showLabels: edgeLabels })}</g>
     <g class="nodes-layer">${renderNodes(nodes)}</g>
   </g>
   ${legend ? renderLegend(padding, height - 34) : ''}
