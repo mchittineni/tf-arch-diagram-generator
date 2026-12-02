@@ -341,6 +341,29 @@ test('inspector renders update diffs, deletions and value formatting', async () 
   assert.ok(document.getElementById('inspector-container').classList.contains('hidden'));
 });
 
+
+test('a replaced resource shows as a replace in the navbar, sidebar, inspector and filter', async () => {
+  const { app, document } = await mountApp();
+
+  app.currentTemplateKey = 'custom';
+  app.loadPlan({
+    resource_changes: [
+      { address: 'aws_instance.web', type: 'aws_instance', name: 'web', change: { actions: ['delete', 'create'], before: {}, after: {} } },
+      { address: 'aws_s3_bucket.logs', type: 'aws_s3_bucket', name: 'logs', change: { actions: ['create'], after: {} } }
+    ]
+  });
+
+  assert.match(document.getElementById('stat-replace').textContent, /1 to replace/);
+  assert.match(document.getElementById('stat-create').textContent, /1 to add/);
+  assert.match(document.body.innerHTML, /± repl/);
+
+  const [replaced] = app.parsedPlan.nodes;
+  app.inspector.show(replaced);
+  assert.match(document.getElementById('inspector-container').innerHTML, /Replace \(±\)/);
+
+  app.diagramCanvas.setFilterAction('replace');
+  assert.equal(app.diagramCanvas.filterAction, 'replace');
+});
 test('a bad plan is rejected inline in the import dialog without tearing down the shell', async () => {
   const { app, window } = await mountApp();
   const { document } = window;

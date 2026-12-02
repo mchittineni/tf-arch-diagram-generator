@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { parseTerraformPlan } from '../src/parser/tfPlanParser.js';
 import { computeArchitectureLayout } from '../src/canvas/layoutEngine.js';
-import { renderStandaloneSvg, embedIcon, ICON_SIZE } from '../src/canvas/svgRenderer.js';
+import { renderStandaloneSvg, embedIcon, ICON_SIZE, ACTION_COLORS } from '../src/canvas/svgRenderer.js';
 import { SAMPLE_PLANS } from '../src/data/samplePlans.js';
 import { getIconForType, getProviderForType } from '../src/providers/index.js';
 
@@ -113,7 +113,32 @@ test('plan actions map to diff stats', () => {
     ]
   };
   const { stats } = parseTerraformPlan(plan);
-  assert.deepEqual(stats, { create: 2, update: 1, delete: 1, noop: 1, total: 5 });
+  assert.deepEqual(stats, { create: 1, update: 1, replace: 1, delete: 1, noop: 1, total: 5 });
+});
+
+test('a replacement is its own action, in either order, with its own badge', () => {
+  const plan = {
+    resource_changes: [
+      { address: 'aws_instance.a', type: 'aws_instance', name: 'a', change: { actions: ['delete', 'create'], before: {}, after: {} } },
+      { address: 'aws_instance.b', type: 'aws_instance', name: 'b', change: { actions: ['create', 'delete'], before: {}, after: {} } },
+      { address: 'aws_instance.c', type: 'aws_instance', name: 'c', change: { actions: ['create'], after: {} } },
+      // The old copy left behind by an earlier create-before-destroy is a plain delete.
+      { address: 'aws_instance.b', type: 'aws_instance', name: 'b', deposed: 'd1', change: { actions: ['delete'], before: {} } }
+    ]
+  };
+  const parsed = parseTerraformPlan(plan);
+  const actionOf = id => parsed.nodes.find(n => n.id === id).action;
+  assert.equal(actionOf('aws_instance.a'), 'replace');
+  assert.equal(actionOf('aws_instance.b'), 'replace');
+  assert.equal(actionOf('aws_instance.c'), 'create');
+  assert.equal(actionOf('aws_instance.b#deposed-d1'), 'delete');
+  assert.deepEqual(parsed.stats, { create: 1, update: 0, replace: 2, delete: 1, noop: 0, total: 4 });
+
+  const svg = renderStandaloneSvg(computeArchitectureLayout(parsed), { title: 'Replace' });
+  assert.ok(svg.includes(`fill="${ACTION_COLORS.replace}"`), 'replaced nodes carry the replace colour');
+  assert.ok(svg.includes('>±</text>'), 'replaced nodes carry the replace symbol');
+  assert.match(svg, /Replace \(±\)/, 'the legend names the replace colour');
+  assert.notEqual(ACTION_COLORS.replace, ACTION_COLORS.create);
 });
 
 test('planned-state-only plans are supported, including child modules', () => {

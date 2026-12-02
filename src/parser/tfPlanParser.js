@@ -27,7 +27,7 @@ export function parseTerraformPlan(planData) {
     throw new Error('Plan JSON must be an object produced by `terraform show -json`.');
   }
 
-  const stats = { create: 0, update: 0, delete: 0, noop: 0, total: 0 };
+  const stats = { create: 0, update: 0, replace: 0, delete: 0, noop: 0, total: 0 };
   const allNodes = [];
 
   const resourceChanges = Array.isArray(json.resource_changes) ? json.resource_changes : [];
@@ -38,7 +38,10 @@ export function parseTerraformPlan(planData) {
     if (!rc || typeof rc !== 'object') return;
     const actions = Array.isArray(rc.change?.actions) ? rc.change.actions : ['no-op'];
     let action = 'noop';
-    if (actions.includes('create')) action = 'create';
+    // A replacement is listed as ["delete", "create"], or ["create", "delete"]
+    // with create_before_destroy. It is neither a plain create nor a delete.
+    if (actions.includes('create') && actions.includes('delete')) action = 'replace';
+    else if (actions.includes('create')) action = 'create';
     else if (actions.includes('delete')) action = 'delete';
     else if (actions.includes('update')) action = 'update';
 

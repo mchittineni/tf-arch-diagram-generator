@@ -297,7 +297,7 @@ function commandRender(positionals, options) {
   const clouds = parsed.providers.map(p => p.shortName).join(', ') || 'none detected';
   console.log(`Wrote ${outPath}`);
   console.log(`  ${parsed.nodes.length} resources · clouds: ${clouds}`);
-  console.log(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  -${parsed.stats.delete} destroy`);
+  console.log(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  ±${parsed.stats.replace} replace  -${parsed.stats.delete} destroy`);
 }
 
 function commandInspect(positionals, options) {
@@ -332,7 +332,7 @@ function commandInspect(positionals, options) {
 
   console.log(`Plan summary — ${planLabel(planPath)}`);
   console.log(`  Resources : ${parsed.stats.total}`);
-  console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
+  console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, ±${parsed.stats.replace} replace, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
   console.log(`  Clouds    : ${parsed.providers.map(p => `${p.shortName} (${parsed.nodes.filter(n => n.providerId === p.id).length})`).join(', ') || 'none detected'}`);
   console.log(`  Networks  : ${parsed.networkNodes.length}, subnets: ${parsed.subnetNodes.length}`);
   console.log(`  Edges     : ${parsed.edges.length}, containers: ${layout.containers.length}`);

@@ -57,6 +57,7 @@ export function renderSidebar(container, {
   const resourceTreeHtml = nodes.map(n => {
     const actionBadge = n.action === 'create' ? '+ add'
       : n.action === 'update' ? '~ mod'
+      : n.action === 'replace' ? '± repl'
       : n.action === 'delete' ? '- del'
       : '· none';
     return `
@@ -107,6 +108,7 @@ export function renderSidebar(container, {
           <button class="btn btn-secondary action-filter-btn active" data-action="all" style="padding:4px 8px; font-size:11px;">All</button>
           <button class="btn btn-secondary action-filter-btn" data-action="create" style="padding:4px 8px; font-size:11px; color:#10b981;">+ Create</button>
           <button class="btn btn-secondary action-filter-btn" data-action="update" style="padding:4px 8px; font-size:11px; color:#f59e0b;">~ Update</button>
+          <button class="btn btn-secondary action-filter-btn" data-action="replace" style="padding:4px 8px; font-size:11px; color:#a855f7;">± Replace</button>
           <button class="btn btn-secondary action-filter-btn" data-action="delete" style="padding:4px 8px; font-size:11px; color:#ef4444;">- Destroy</button>
         </div>
       </div>
