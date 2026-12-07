@@ -3,10 +3,11 @@ import { parseTerraformPlan } from './parser/tfPlanParser.js';
 import { computeArchitectureLayout } from './canvas/layoutEngine.js';
 import { DiagramCanvas } from './canvas/DiagramCanvas.js';
 import { renderStandaloneSvg } from './canvas/svgRenderer.js';
-import { renderNavbar } from './components/Navbar.js';
+import { renderNavbar, updateThemeToggleButton } from './components/Navbar.js';
 import { renderSidebar } from './components/Sidebar.js';
 import { ResourceInspector } from './components/ResourceInspector.js';
 import { ImportModal } from './components/ImportModal.js';
+import { applyTheme, getStoredTheme, storeTheme, toggleTheme } from './theme.js';
 
 /**
  * Application shell: builds the layout, wires the canvas, sidebar, inspector
@@ -19,6 +20,8 @@ export class App {
     this.customPlan = null;
     this.parsedPlan = null;
     this.layoutData = null;
+    this.theme = getStoredTheme();
+    applyTheme(this.theme);
 
     this.initShell();
     this.bootstrap();
@@ -173,6 +176,45 @@ export class App {
     });
   }
 
+  renderNavigation() {
+    renderNavbar(this.navContainer, {
+      stats: this.parsedPlan?.stats,
+      providers: this.parsedPlan?.providers || [],
+      currentTemplate: this.currentTemplateKey,
+      customTitle: this.customPlan?.name,
+      theme: this.theme,
+      onTemplateChange: (key) => {
+        const plan = key === 'custom' ? this.customPlan : SAMPLE_PLANS[key];
+        if (plan) this.loadPlan(plan.data, plan.name, key);
+      },
+      onImportClick: () => {
+        this.importModal.open();
+      },
+      onExportClick: () => {
+        this.exportDiagram();
+      },
+      onToggleSidebar: () => {
+        this.sidebarContainer.classList.toggle('collapsed');
+      },
+      onToggleTheme: () => {
+        this.toggleThemeMode();
+      }
+    });
+  }
+
+  toggleThemeMode() {
+    this.theme = toggleTheme(this.theme);
+    applyTheme(this.theme);
+    storeTheme(this.theme);
+    const themeToggle = this.navContainer?.querySelector('#btn-toggle-theme');
+    if (themeToggle) {
+      updateThemeToggleButton(themeToggle, this.theme);
+    } else {
+      this.renderNavigation();
+    }
+    if (this.diagramCanvas) this.diagramCanvas.refreshTheme();
+  }
+
   loadPlan(planJson, title, key = this.currentTemplateKey) {
     try {
       // A rejected import must leave both the current view and the last custom plan intact.
@@ -186,25 +228,7 @@ export class App {
       document.title = `${this.planTitle} | Terraform Architecture Visualizer`;
 
       // Render Navigation
-      renderNavbar(this.navContainer, {
-        stats: this.parsedPlan.stats,
-        providers: this.parsedPlan.providers,
-        currentTemplate: this.currentTemplateKey,
-        customTitle: this.customPlan?.name,
-        onTemplateChange: (key) => {
-          const plan = key === 'custom' ? this.customPlan : SAMPLE_PLANS[key];
-          if (plan) this.loadPlan(plan.data, plan.name, key);
-        },
-        onImportClick: () => {
-          this.importModal.open();
-        },
-        onExportClick: () => {
-          this.exportDiagram();
-        },
-        onToggleSidebar: () => {
-          this.sidebarContainer.classList.toggle('collapsed');
-        }
-      });
+      this.renderNavigation();
 
       // Render Sidebar
       renderSidebar(this.sidebarContainer, {
@@ -254,7 +278,7 @@ export class App {
   exportDiagram() {
     if (!this.layoutData) return;
 
-    const svg = renderStandaloneSvg(this.layoutData, { title: this.planTitle });
+    const svg = renderStandaloneSvg(this.layoutData, { title: this.planTitle, theme: this.theme });
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
