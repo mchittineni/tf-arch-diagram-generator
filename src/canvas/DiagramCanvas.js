@@ -1,4 +1,4 @@
-import { SVG_DEFS, renderContainers, renderEdges, renderNodes, escapeXml } from './svgRenderer.js';
+import { SVG_DEFS, renderContainers, renderEdges, renderNodes, escapeXml, resolveDiagramTheme, getDiagramPalette } from './svgRenderer.js';
 
 /**
  * Interactive Diagram Canvas: SVG viewport with pan, zoom, filtering,
@@ -164,19 +164,33 @@ export class DiagramCanvas {
     if (zoomDisplay) zoomDisplay.textContent = `${Math.round(this.scale * 100)}%`;
   }
 
+  currentPalette() {
+    return getDiagramPalette(resolveDiagramTheme());
+  }
+
   render(layoutData) {
     this.layoutData = layoutData;
-    this.containersLayer.innerHTML = renderContainers(layoutData.containers);
-    this.edgesLayer.innerHTML = renderEdges(layoutData.edges, { showLabels: this.showEdgeLabels });
+    const palette = this.currentPalette();
+    this.containersLayer.innerHTML = renderContainers(layoutData.containers, { palette });
+    this.edgesLayer.innerHTML = renderEdges(layoutData.edges, { showLabels: this.showEdgeLabels, palette });
     this.bindEdgeInteractions();
     this.renderNodeLayer();
     this.notifyZoomChange();
   }
 
+  refreshTheme() {
+    if (!this.layoutData) return;
+    const palette = this.currentPalette();
+    this.containersLayer.innerHTML = renderContainers(this.layoutData.containers, { palette });
+    this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels, palette });
+    this.bindEdgeInteractions();
+    this.renderNodeLayer();
+  }
+
   toggleEdgeLabels(show) {
     this.showEdgeLabels = typeof show === 'boolean' ? show : !this.showEdgeLabels;
     if (this.layoutData) {
-      this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels });
+      this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels, palette: this.currentPalette() });
       this.bindEdgeInteractions();
       this.highlightConnections(this.selectedNodeId);
     }
@@ -208,9 +222,9 @@ export class DiagramCanvas {
     this.tooltip.style.top = `${e.clientY - rect.top + 15}px`;
     const rel = edge.relation ? edge.relation.toUpperCase() : 'CONNECTS TO';
     this.tooltip.innerHTML = `
-      <div style="font-weight:700; color:#38bdf8; margin-bottom:2px;">${escapeXml(edge.label || rel)}</div>
-      <div style="color:#94a3b8; font-size:10px; font-family:'JetBrains Mono';">${escapeXml(edge.source)} ➔ ${escapeXml(edge.target)}</div>
-      <div style="margin-top:4px; font-size:10px; color:#cbd5e1;">Relationship: <span style="font-weight:600; color:#a5b4fc;">${escapeXml(edge.relation || 'dependency')}</span></div>
+      <div style="font-weight:700; color:var(--text-accent); margin-bottom:2px;">${escapeXml(edge.label || rel)}</div>
+      <div style="color:var(--text-secondary); font-size:10px; font-family:'JetBrains Mono';">${escapeXml(edge.source)} ➔ ${escapeXml(edge.target)}</div>
+      <div style="margin-top:4px; font-size:10px; color:var(--text-secondary);">Relationship: <span style="font-weight:600; color:var(--module-accent);">${escapeXml(edge.relation || 'dependency')}</span></div>
     `;
     this.tooltip.style.display = 'block';
   }
@@ -222,7 +236,8 @@ export class DiagramCanvas {
       filterCategory: this.filterCategory,
       filterAction: this.filterAction,
       filterProvider: this.filterProvider,
-      searchTerm: this.searchTerm
+      searchTerm: this.searchTerm,
+      palette: this.currentPalette()
     });
     this.bindNodeInteractions();
   }
@@ -317,10 +332,10 @@ export class DiagramCanvas {
     this.tooltip.style.top = `${e.clientY - rect.top + 15}px`;
     this.tooltip.innerHTML = `
       <div style="font-weight:700; color:${escapeXml(node.icon.categoryColor)}; margin-bottom:2px;">${escapeXml(node.name)}</div>
-      <div style="color:#94a3b8; font-size:10px; font-family:'JetBrains Mono';">${escapeXml(node.type)}</div>
-      <div style="margin-top:4px; font-size:10px;">
+      <div style="color:var(--text-secondary); font-size:10px; font-family:'JetBrains Mono';">${escapeXml(node.type)}</div>
+      <div style="margin-top:4px; font-size:10px; color:var(--text-secondary);">
         ${escapeXml(node.icon.providerName)} · Action:
-        <span style="text-transform:uppercase; font-weight:bold;">${escapeXml(node.action)}</span>
+        <span style="text-transform:uppercase; font-weight:bold; color:var(--text-primary);">${escapeXml(node.action)}</span>
       </div>
     `;
     this.tooltip.style.display = 'block';
