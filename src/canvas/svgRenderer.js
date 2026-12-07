@@ -19,6 +19,84 @@ export const ICON_SIZE = 34;
 const FONT_SANS = "'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif";
 const FONT_MONO = "'JetBrains Mono', ui-monospace, monospace";
 
+export const DIAGRAM_THEMES = {
+  dark: {
+    name: 'dark',
+    background: '#0b1120',
+    nodeFill: '#111827',
+    nodeText: '#f8fafc',
+    nodeMuted: '#94a3b8',
+    nodeSubtle: '#64748b',
+    containerText: '#e2e8f0',
+    containerSubtitle: '#94a3b8',
+    zoneFill: 'rgba(255,255,255,0.015)',
+    zoneStroke: 'rgba(255,255,255,0.1)',
+    edgeLabelBg: 'rgba(15, 23, 42, 0.92)',
+    edgeLabelStroke: 'rgba(255, 255, 255, 0.12)',
+    edgeLabelText: '#cbd5e1',
+    edgeSecurityLabelText: '#fde68a',
+    edgeStroke: 'rgba(148, 163, 184, 0.35)',
+    edgeFlow: '#94a3b8',
+    edgeMarker: '#94a3b8',
+    interactive: '#38bdf8',
+    interactiveSoft: '#7dd3fc',
+    inbound: '#38bdf8',
+    inboundSoft: '#7dd3fc',
+    outbound: '#c084fc',
+    outboundSoft: '#d8b4fe',
+    subnetPublicStroke: 'rgba(56, 189, 248, 0.4)',
+    subnetPublicFill: 'rgba(56, 189, 248, 0.04)',
+    subnetPublicText: '#38bdf8',
+    subnetPrivateStroke: 'rgba(148, 163, 184, 0.3)',
+    subnetPrivateFill: 'rgba(255, 255, 255, 0.02)',
+    legendText: '#94a3b8',
+    titleText: '#f8fafc'
+  },
+  light: {
+    name: 'light',
+    background: '#f8fafc',
+    nodeFill: '#ffffff',
+    nodeText: '#0f172a',
+    nodeMuted: '#475569',
+    nodeSubtle: '#64748b',
+    containerText: '#1e293b',
+    containerSubtitle: '#475569',
+    zoneFill: 'rgba(15, 23, 42, 0.02)',
+    zoneStroke: 'rgba(15, 23, 42, 0.12)',
+    edgeLabelBg: 'rgba(255, 255, 255, 0.96)',
+    edgeLabelStroke: 'rgba(15, 23, 42, 0.12)',
+    edgeLabelText: '#334155',
+    edgeSecurityLabelText: '#92400e',
+    edgeStroke: 'rgba(100, 116, 139, 0.45)',
+    edgeFlow: '#64748b',
+    edgeMarker: '#64748b',
+    interactive: '#0284c7',
+    interactiveSoft: '#38bdf8',
+    inbound: '#0284c7',
+    inboundSoft: '#38bdf8',
+    outbound: '#9333ea',
+    outboundSoft: '#a855f7',
+    subnetPublicStroke: 'rgba(2, 132, 199, 0.35)',
+    subnetPublicFill: 'rgba(2, 132, 199, 0.05)',
+    subnetPublicText: '#0369a1',
+    subnetPrivateStroke: 'rgba(100, 116, 139, 0.35)',
+    subnetPrivateFill: 'rgba(15, 23, 42, 0.015)',
+    legendText: '#475569',
+    titleText: '#0f172a'
+  }
+};
+
+export function getDiagramPalette(theme) {
+  return DIAGRAM_THEMES[theme] || DIAGRAM_THEMES.dark;
+}
+
+export function resolveDiagramTheme() {
+  if (typeof document !== 'undefined' && document.documentElement?.dataset?.theme === 'light') {
+    return 'light';
+  }
+  return 'dark';
+}
+
 /** Escapes text for safe inclusion in SVG/XML content and attributes. */
 export function escapeXml(value) {
   return String(value ?? '')
@@ -83,11 +161,12 @@ export function truncateMiddle(str, maxLen) {
  * rendered file opened in a browser hovers and animates like the viewer.
  * Selectors are scoped to diagram classes; safe to inline in an HTML page.
  */
-export const DIAGRAM_STYLE = `
+export function buildDiagramStyle(palette = DIAGRAM_THEMES.dark) {
+  return `
   <style>
     .diagram-node { cursor: pointer; transition: opacity 0.25s ease; }
     .diagram-node .node-card { transition: stroke 0.2s ease, stroke-width 0.2s ease; }
-    .diagram-node:hover .node-card { stroke: #38bdf8; stroke-width: 2.5px; }
+    .diagram-node:hover .node-card { stroke: ${palette.interactive}; stroke-width: 2.5px; }
     .diagram-edge { cursor: pointer; transition: opacity 0.25s ease; }
     .diagram-edge .edge-path { transition: stroke 0.2s ease, stroke-width 0.2s ease; }
     .diagram-edge .edge-flow {
@@ -96,16 +175,16 @@ export const DIAGRAM_STYLE = `
       pointer-events: none;
     }
     .diagram-edge:hover .edge-path,
-    .diagram-edge.active .edge-path { stroke: #38bdf8; stroke-width: 2.4px; }
+    .diagram-edge.active .edge-path { stroke: ${palette.interactive}; stroke-width: 2.4px; }
     .diagram-edge:hover .edge-flow,
-    .diagram-edge.active .edge-flow { stroke: #7dd3fc; stroke-opacity: 0.9; animation-duration: 0.8s; }
-    .diagram-edge.edge-inbound .edge-path { stroke: #38bdf8; stroke-width: 2.4px; marker-end: url(#arrowhead-inbound); }
-    .diagram-edge.edge-inbound .edge-flow { stroke: #7dd3fc; stroke-opacity: 0.95; }
-    .diagram-edge.edge-outbound .edge-path { stroke: #c084fc; stroke-width: 2.4px; marker-end: url(#arrowhead-outbound); }
-    .diagram-edge.edge-outbound .edge-flow { stroke: #d8b4fe; stroke-opacity: 0.95; }
+    .diagram-edge.active .edge-flow { stroke: ${palette.interactiveSoft}; stroke-opacity: 0.9; animation-duration: 0.8s; }
+    .diagram-edge.edge-inbound .edge-path { stroke: ${palette.inbound}; stroke-width: 2.4px; marker-end: url(#arrowhead-inbound); }
+    .diagram-edge.edge-inbound .edge-flow { stroke: ${palette.inboundSoft}; stroke-opacity: 0.95; }
+    .diagram-edge.edge-outbound .edge-path { stroke: ${palette.outbound}; stroke-width: 2.4px; marker-end: url(#arrowhead-outbound); }
+    .diagram-edge.edge-outbound .edge-flow { stroke: ${palette.outboundSoft}; stroke-opacity: 0.95; }
     .diagram-edge.edge-security .edge-path { stroke: #f59e0b; }
     .diagram-edge.edge-security .edge-flow { stroke: #fbbf24; }
-    .diagram-edge.selected .edge-path { stroke: #38bdf8; stroke-width: 2.8px; }
+    .diagram-edge.selected .edge-path { stroke: ${palette.interactive}; stroke-width: 2.8px; }
     .diagram-node.dim, .diagram-edge.dim { opacity: 0.12; }
     @keyframes tfarch-flow { to { stroke-dashoffset: -18; } }
     @media (prefers-reduced-motion: reduce) {
@@ -113,45 +192,55 @@ export const DIAGRAM_STYLE = `
     }
   </style>
 `;
+}
 
-export const SVG_DEFS = `
-  ${DIAGRAM_STYLE}
+export function buildSvgDefs(palette = DIAGRAM_THEMES.dark) {
+  return `
+  ${buildDiagramStyle(palette)}
   <defs>
     <filter id="node-shadow" x="-10%" y="-10%" width="130%" height="130%">
       <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000" flood-opacity="0.45"/>
     </filter>
+    <filter id="node-shadow-light" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
     <filter id="node-glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#38bdf8" flood-opacity="0.6"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="${palette.interactive}" flood-opacity="0.6"/>
     </filter>
     <marker id="arrowhead" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="#94a3b8" />
+      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="${palette.edgeMarker}" />
     </marker>
     <marker id="arrowhead-active" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="#38bdf8" />
+      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="${palette.interactive}" />
     </marker>
     <marker id="arrowhead-inbound" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="#38bdf8" />
+      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="${palette.inbound}" />
     </marker>
     <marker id="arrowhead-outbound" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="#c084fc" />
+      <polygon points="0 0.5, 8 3.5, 0 6.5" fill="${palette.outbound}" />
     </marker>
     <marker id="arrowhead-security" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
       <polygon points="0 0.5, 8 3.5, 0 6.5" fill="#f59e0b" />
     </marker>
   </defs>
 `;
+}
 
-export function renderContainers(containers = []) {
+export const DIAGRAM_STYLE = buildDiagramStyle(DIAGRAM_THEMES.dark);
+export const SVG_DEFS = buildSvgDefs(DIAGRAM_THEMES.dark);
+
+export function renderContainers(containers = [], options = {}) {
+  const palette = options.palette || getDiagramPalette(options.theme);
   return containers.map(c => {
-    if (c.type === 'cloud') return renderCloudBand(c);
-    if (c.type === 'network') return renderNetwork(c);
-    if (c.type === 'zone') return renderZone(c);
-    if (c.type === 'subnet') return renderSubnet(c);
+    if (c.type === 'cloud') return renderCloudBand(c, palette);
+    if (c.type === 'network') return renderNetwork(c, palette);
+    if (c.type === 'zone') return renderZone(c, palette);
+    if (c.type === 'subnet') return renderSubnet(c, palette);
     return '';
   }).join('');
 }
 
-function renderCloudBand(c) {
+function renderCloudBand(c, palette = DIAGRAM_THEMES.dark) {
   const accent = c.accentColor || '#64748b';
   return `
     <g class="container-cloud" data-id="${escapeXml(c.id)}">
@@ -159,13 +248,13 @@ function renderCloudBand(c) {
         fill="${hexToRgba(accent, 0.03)}" stroke="${hexToRgba(accent, 0.45)}" stroke-width="1.5" />
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="30" rx="14" fill="${hexToRgba(accent, 0.16)}" />
       <text x="${c.x + 18}" y="${c.y + 20}" fill="${accent}" font-size="13" font-weight="800" font-family="${FONT_SANS}">
-        ${escapeXml(c.title)}<tspan fill="#94a3b8" font-weight="400" font-size="11"> · ${escapeXml(c.subtitle || '')}</tspan>
+        ${escapeXml(c.title)}<tspan fill="${palette.containerSubtitle}" font-weight="400" font-size="11"> · ${escapeXml(c.subtitle || '')}</tspan>
       </text>
     </g>
   `;
 }
 
-function renderNetwork(c) {
+function renderNetwork(c, palette = DIAGRAM_THEMES.dark) {
   const accent = c.accentColor || '#8c4fff';
   const actionColor = ACTION_COLORS[c.action] || accent;
   return `
@@ -173,43 +262,43 @@ function renderNetwork(c) {
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="12"
         fill="${hexToRgba(accent, 0.04)}" stroke="${actionColor}" stroke-width="2" stroke-dasharray="6 3" />
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="32" rx="12" fill="${hexToRgba(accent, 0.15)}" />
-      <text x="${c.x + 16}" y="${c.y + 20}" fill="#e2e8f0" font-size="12" font-weight="700" font-family="${FONT_SANS}">
-        ${escapeXml(c.title)}${c.subtitle ? `<tspan fill="#94a3b8" font-weight="400"> (${escapeXml(c.subtitle)})</tspan>` : ''}
+      <text x="${c.x + 16}" y="${c.y + 20}" fill="${palette.containerText}" font-size="12" font-weight="700" font-family="${FONT_SANS}">
+        ${escapeXml(c.title)}${c.subtitle ? `<tspan fill="${palette.containerSubtitle}" font-weight="400"> (${escapeXml(c.subtitle)})</tspan>` : ''}
       </text>
     </g>
   `;
 }
 
-function renderZone(c) {
+function renderZone(c, palette = DIAGRAM_THEMES.dark) {
   return `
     <g class="container-zone" data-id="${escapeXml(c.id)}">
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="8"
-        fill="rgba(255,255,255,0.015)" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" stroke-dasharray="4 2" />
-      <text x="${c.x + 12}" y="${c.y + 18}" fill="#94a3b8" font-size="10" font-weight="600" font-family="${FONT_SANS}">
+        fill="${palette.zoneFill}" stroke="${palette.zoneStroke}" stroke-width="1.5" stroke-dasharray="4 2" />
+      <text x="${c.x + 12}" y="${c.y + 18}" fill="${palette.nodeMuted}" font-size="10" font-weight="600" font-family="${FONT_SANS}">
         ${escapeXml(c.title)}
       </text>
     </g>
   `;
 }
 
-function renderSubnet(c) {
+function renderSubnet(c, palette = DIAGRAM_THEMES.dark) {
   const isPublic = c.tier === 'public';
-  const stroke = isPublic ? 'rgba(56, 189, 248, 0.4)' : 'rgba(148, 163, 184, 0.3)';
-  const fill = isPublic ? 'rgba(56, 189, 248, 0.04)' : 'rgba(255, 255, 255, 0.02)';
+  const stroke = isPublic ? palette.subnetPublicStroke : palette.subnetPrivateStroke;
+  const fill = isPublic ? palette.subnetPublicFill : palette.subnetPrivateFill;
   return `
     <g class="container-subnet" data-id="${escapeXml(c.id)}">
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="6"
         fill="${fill}" stroke="${stroke}" stroke-width="1.5" />
-      <text x="${c.x + 10}" y="${c.y + 16}" fill="${isPublic ? '#38bdf8' : '#94a3b8'}" font-size="10" font-weight="600" font-family="${FONT_SANS}">
+      <text x="${c.x + 10}" y="${c.y + 16}" fill="${isPublic ? palette.subnetPublicText : palette.nodeMuted}" font-size="10" font-weight="600" font-family="${FONT_SANS}">
         ${c.tier ? `${c.tier} · ` : ''}${escapeXml(truncate(c.title, 30))}
       </text>
-      ${c.subtitle ? `<text x="${c.x + 10}" y="${c.y + 30}" fill="#64748b" font-size="9" font-family="${FONT_MONO}">${escapeXml(c.subtitle)}</text>` : ''}
+      ${c.subtitle ? `<text x="${c.x + 10}" y="${c.y + 30}" fill="${palette.nodeSubtle}" font-size="9" font-family="${FONT_MONO}">${escapeXml(c.subtitle)}</text>` : ''}
     </g>
   `;
 }
 
 export function renderEdges(edges = [], state = {}) {
-  const { showLabels = true, selectedEdgeId = null } = state;
+  const { showLabels = true, selectedEdgeId = null, palette = getDiagramPalette(state.theme) } = state;
 
   return edges.map(edge => {
     const { srcPos, tgtPos, label, type = 'solid', id } = edge;
@@ -240,8 +329,8 @@ export function renderEdges(edges = [], state = {}) {
     const isDependency = type === 'dependency';
     const isPeering = type === 'peering';
 
-    let strokeColor = 'rgba(148, 163, 184, 0.35)';
-    let flowColor = '#94a3b8';
+    let strokeColor = palette.edgeStroke;
+    let flowColor = palette.edgeFlow;
     let strokeDash = '';
     let marker = 'url(#arrowhead)';
 
@@ -279,8 +368,8 @@ export function renderEdges(edges = [], state = {}) {
         ${(showLabels && label) ? `
           <g class="edge-label-group edge-label-badge">
             <rect x="${midX - labelWidth / 2}" y="${midY - 9}" width="${labelWidth}" height="18" rx="4"
-                  fill="rgba(15, 23, 42, 0.92)" stroke="${isSecurity ? 'rgba(245, 158, 11, 0.3)' : 'rgba(255, 255, 255, 0.12)'}"/>
-            <text x="${midX}" y="${midY + 3}" text-anchor="middle" fill="${isSecurity ? '#fde68a' : '#cbd5e1'}" font-size="9" font-weight="600" font-family="${FONT_MONO}">${escapeXml(label)}</text>
+                  fill="${palette.edgeLabelBg}" stroke="${isSecurity ? 'rgba(245, 158, 11, 0.35)' : palette.edgeLabelStroke}"/>
+            <text x="${midX}" y="${midY + 3}" text-anchor="middle" fill="${isSecurity ? palette.edgeSecurityLabelText : palette.edgeLabelText}" font-size="9" font-weight="600" font-family="${FONT_MONO}">${escapeXml(label)}</text>
           </g>
         ` : ''}
       </g>
@@ -293,7 +382,7 @@ export function renderEdges(edges = [], state = {}) {
  * (selection + filters); the CLI renderer passes nothing.
  */
 export function renderNodes(nodes = [], state = {}) {
-  const { selectedNodeId = null, filterCategory = 'all', filterAction = 'all', filterProvider = 'all', searchTerm = '' } = state;
+  const { selectedNodeId = null, filterCategory = 'all', filterAction = 'all', filterProvider = 'all', searchTerm = '', palette = getDiagramPalette(state.theme) } = state;
   const needle = searchTerm.trim().toLowerCase();
 
   return nodes.map(node => {
@@ -330,17 +419,17 @@ export function renderNodes(nodes = [], state = {}) {
          style="cursor: pointer;">
         <title>${escapeXml(node.displayName || node.name)} — ${escapeXml(node.type)} (${escapeXml(node.action)})</title>
         <rect class="node-card" width="${node.width}" height="${node.height}" rx="10"
-              fill="#111827"
-              stroke="${isSelected ? '#38bdf8' : hexToRgba(actionColor, 0.5)}"
+              fill="${palette.nodeFill}"
+              stroke="${isSelected ? palette.interactive : hexToRgba(actionColor, 0.5)}"
               stroke-width="${isSelected ? 2.5 : 1.5}"
-              filter="${isSelected ? 'url(#node-glow)' : 'url(#node-shadow)'}"/>
+              filter="${isSelected ? 'url(#node-glow)' : (palette.name === 'light' ? 'url(#node-shadow-light)' : 'url(#node-shadow)')}"/>
         <circle cx="${node.width - 14}" cy="14" r="7" fill="${actionColor}" />
         <text x="${node.width - 14}" y="17.5" text-anchor="middle" fill="#fff" font-size="10" font-weight="bold">${actionSymbol}</text>
         ${tile}
         <g transform="translate(${iconX}, ${(node.height - iconSize) / 2})">${embedIcon(node.icon.svg, iconSize)}</g>
         <g transform="translate(56, 26)">
-          <text fill="#f8fafc" font-size="12" font-weight="700" font-family="${FONT_SANS}">${escapeXml(node.index != null ? truncateMiddle(node.displayName || node.name, 14) : truncate(node.displayName || node.name, 14))}</text>
-          <text y="16" fill="#94a3b8" font-size="9.5" font-family="${FONT_MONO}">${escapeXml(truncate(stripProviderPrefix(node.type), 16))}</text>
+          <text fill="${palette.nodeText}" font-size="12" font-weight="700" font-family="${FONT_SANS}">${escapeXml(node.index != null ? truncateMiddle(node.displayName || node.name, 14) : truncate(node.displayName || node.name, 14))}</text>
+          <text y="16" fill="${palette.nodeMuted}" font-size="9.5" font-family="${FONT_MONO}">${escapeXml(truncate(stripProviderPrefix(node.type), 16))}</text>
           <text y="30" fill="${node.icon.categoryColor}" font-size="8.5" font-weight="600" font-family="${FONT_SANS}">${escapeXml(truncate(node.icon.name, 18))}</text>
         </g>
       </g>
@@ -458,7 +547,9 @@ function fitHeading(value, availableWidth) {
   return title;
 }
 
-export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background = '#0b1120', legend = true } = {}) {
+export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background, legend = true, theme = 'dark' } = {}) {
+  const palette = getDiagramPalette(theme);
+  const bg = background ?? palette.background;
   const { bounds, containers, edges, nodes } = layout;
   const padding = 40;
   const width = bounds.width;
@@ -471,31 +562,31 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}">
   <title>${escapeXml(title)}</title>
-  ${SVG_DEFS}
-  <rect width="${width}" height="${height}" fill="${background}"/>
-  <text x="${padding}" y="36" fill="#f8fafc" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>
+  ${buildSvgDefs(palette)}
+  <rect width="${width}" height="${height}" fill="${bg}"/>
+  <text x="${padding}" y="36" fill="${palette.titleText}" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>
   <g transform="translate(0, 26)">
-    <g class="containers-layer">${renderContainers(containers)}</g>
-    <g class="edges-layer">${renderEdges(edges)}</g>
-    <g class="nodes-layer">${renderNodes(nodes)}</g>
+    <g class="containers-layer">${renderContainers(containers, { palette })}</g>
+    <g class="edges-layer">${renderEdges(edges, { palette })}</g>
+    <g class="nodes-layer">${renderNodes(nodes, { palette })}</g>
   </g>
-  ${legendLayout.rows > 0 ? renderLegend(legendLayout.placed, legendStartY, rowHeight) : ''}
+  ${legendLayout.rows > 0 ? renderLegend(legendLayout.placed, legendStartY, rowHeight, palette) : ''}
 </svg>`;
 }
 
-function renderLegend(placed, startY, rowHeight) {
+function renderLegend(placed, startY, rowHeight, palette = DIAGRAM_THEMES.dark) {
   const parts = placed.map(item => {
     const y = startY + item.row * rowHeight;
     if (item.kind === 'action') {
       return `
       <circle cx="${item.x + 6}" cy="${y}" r="5" fill="${item.color}"/>
-      <text x="${item.x + 16}" y="${y + 4}" fill="#94a3b8" font-size="11" font-family="${FONT_SANS}">${item.label}</text>
+      <text x="${item.x + 16}" y="${y + 4}" fill="${palette.legendText}" font-size="11" font-family="${FONT_SANS}">${item.label}</text>
     `;
     }
     const dashAttr = item.dash ? ` ${item.dash}` : '';
     return `
       <line x1="${item.x}" y1="${y}" x2="${item.x + 22}" y2="${y}" stroke="${item.color}" stroke-width="2"${dashAttr}/>
-      <text x="${item.x + 28}" y="${y + 4}" fill="#94a3b8" font-size="11" font-family="${FONT_SANS}">${item.label}</text>
+      <text x="${item.x + 28}" y="${y + 4}" fill="${palette.legendText}" font-size="11" font-family="${FONT_SANS}">${item.label}</text>
     `;
   }).join('');
 
