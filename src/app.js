@@ -7,6 +7,7 @@ import { renderNavbar } from './components/Navbar.js';
 import { renderSidebar } from './components/Sidebar.js';
 import { ResourceInspector } from './components/ResourceInspector.js';
 import { ImportModal } from './components/ImportModal.js';
+import { applyTheme, getStoredTheme, storeTheme, toggleTheme } from './theme.js';
 
 /**
  * Application shell: builds the layout, wires the canvas, sidebar, inspector
@@ -18,6 +19,8 @@ export class App {
     this.currentTemplateKey = DEFAULT_SAMPLE_KEY;
     this.parsedPlan = null;
     this.layoutData = null;
+    this.theme = getStoredTheme();
+    applyTheme(this.theme);
 
     this.initShell();
     this.bootstrap();
@@ -180,6 +183,41 @@ export class App {
     });
   }
 
+  renderNavigation() {
+    renderNavbar(this.navContainer, {
+      stats: this.parsedPlan?.stats,
+      providers: this.parsedPlan?.providers || [],
+      currentTemplate: this.currentTemplateKey,
+      theme: this.theme,
+      onTemplateChange: (key) => {
+        this.currentTemplateKey = key;
+        if (SAMPLE_PLANS[key]) {
+          this.loadPlan(SAMPLE_PLANS[key].data);
+        }
+      },
+      onImportClick: () => {
+        this.importModal.open();
+      },
+      onExportClick: () => {
+        this.exportDiagram();
+      },
+      onToggleSidebar: () => {
+        this.sidebarContainer.classList.toggle('collapsed');
+      },
+      onToggleTheme: () => {
+        this.toggleThemeMode();
+      }
+    });
+  }
+
+  toggleThemeMode() {
+    this.theme = toggleTheme(this.theme);
+    applyTheme(this.theme);
+    storeTheme(this.theme);
+    this.renderNavigation();
+    if (this.diagramCanvas) this.diagramCanvas.refreshTheme();
+  }
+
   loadPlan(planJson, title) {
     try {
       this.parsedPlan = parseTerraformPlan(planJson);
@@ -187,26 +225,7 @@ export class App {
       this.planTitle = title || SAMPLE_PLANS[this.currentTemplateKey]?.name || 'Terraform Architecture';
 
       // Render Navigation
-      renderNavbar(this.navContainer, {
-        stats: this.parsedPlan.stats,
-        providers: this.parsedPlan.providers,
-        currentTemplate: this.currentTemplateKey,
-        onTemplateChange: (key) => {
-          this.currentTemplateKey = key;
-          if (SAMPLE_PLANS[key]) {
-            this.loadPlan(SAMPLE_PLANS[key].data);
-          }
-        },
-        onImportClick: () => {
-          this.importModal.open();
-        },
-        onExportClick: () => {
-          this.exportDiagram();
-        },
-        onToggleSidebar: () => {
-          this.sidebarContainer.classList.toggle('collapsed');
-        }
-      });
+      this.renderNavigation();
 
       // Render Sidebar
       renderSidebar(this.sidebarContainer, {
@@ -254,7 +273,7 @@ export class App {
   exportDiagram() {
     if (!this.layoutData) return;
 
-    const svg = renderStandaloneSvg(this.layoutData, { title: this.planTitle });
+    const svg = renderStandaloneSvg(this.layoutData, { title: this.planTitle, theme: this.theme });
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

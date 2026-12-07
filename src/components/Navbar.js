@@ -9,10 +9,12 @@ export function renderNavbar(container, {
   stats,
   providers = [],
   currentTemplate,
+  theme = 'dark',
   onTemplateChange,
   onImportClick,
   onExportClick,
-  onToggleSidebar
+  onToggleSidebar,
+  onToggleTheme
 }) {
   const providerBadges = providers.map(p => `
     <span class="nav-provider-badge" style="color:${escapeXml(p.accentColor)};">
@@ -74,6 +76,11 @@ export function renderNavbar(container, {
       </div>
 
       <div class="nav-actions">
+        <button id="btn-toggle-theme" class="btn btn-secondary" type="button" aria-label="Switch to ${theme === 'dark' ? 'light' : 'dark'} mode" title="Switch to ${theme === 'dark' ? 'light' : 'dark'} mode">
+          ${theme === 'dark'
+            ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2.5M12 19.5V22M4.22 4.22l1.77 1.77M17.01 17.01l1.77 1.77M2 12h2.5M19.5 12H22M4.22 19.78l1.77-1.77M17.01 6.99l1.77-1.77"></path></svg><span>Light mode</span>'
+            : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3c.2 0 .4 0 .6.02A7 7 0 0 0 21 12.17c0 .21.01.41 0 .62z"></path></svg><span>Dark mode</span>'}
+        </button>
         <select id="template-select" class="template-selector" title="Load a built-in example plan">
           ${templateOptions}
           ${customOption}
@@ -105,4 +112,6 @@ export function renderNavbar(container, {
   container.querySelector('#btn-import-plan').addEventListener('click', () => onImportClick());
   container.querySelector('#btn-export-diagram').addEventListener('click', () => onExportClick());
   container.querySelector('#btn-toggle-sidebar').addEventListener('click', () => onToggleSidebar());
+  const themeToggle = container.querySelector('#btn-toggle-theme');
+  if (themeToggle && onToggleTheme) themeToggle.addEventListener('click', () => onToggleTheme());
 }

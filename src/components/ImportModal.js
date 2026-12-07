@@ -18,8 +18,8 @@ export class ImportModal {
       <div id="import-modal-backdrop" class="modal-backdrop">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
           <div class="modal-header">
-            <h3 id="import-modal-title" style="font-size:16px; font-weight:700; color:#fff; display:flex; align-items:center; gap:8px;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9a6ad4" stroke-width="2" aria-hidden="true">
+            <h3 id="import-modal-title" style="font-size:16px; font-weight:700; color:var(--text-primary); display:flex; align-items:center; gap:8px;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--brand-light)" stroke-width="2" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
                 <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -30,21 +30,21 @@ export class ImportModal {
           </div>
 
           <div class="modal-body">
-            <div style="background:rgba(123,66,188,0.10); border:1px solid rgba(123,66,188,0.30); border-radius:8px; padding:12px 16px; font-size:12px; color:#cbd5e1;">
-              <strong>Generate plan JSON (works for AWS, Google Cloud and Azure):</strong>
-              <div style="margin-top:6px; font-family:var(--font-mono); color:#c4b5fd; background:rgba(0,0,0,0.3); padding:6px 10px; border-radius:4px;">
+            <div style="background:rgba(123,66,188,0.10); border:1px solid rgba(123,66,188,0.28); border-radius:8px; padding:12px 16px; font-size:12px; color:var(--text-secondary);">
+              <strong style="color:var(--text-primary);">Generate plan JSON (works for AWS, Google Cloud and Azure):</strong>
+              <div style="margin-top:6px; font-family:var(--font-mono); color:var(--brand-light); background:var(--bg-inset); padding:6px 10px; border-radius:4px;">
                 terraform plan -out=tfplan && terraform show -json tfplan > plan.json
               </div>
             </div>
 
             <!-- Drag & Drop Zone -->
             <div id="import-dropzone" class="dropzone" role="button" tabindex="0" aria-label="Choose a plan.json file">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#9a6ad4" stroke-width="2" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--brand-light)" stroke-width="2" aria-hidden="true">
                 <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path>
                 <path d="M12 12v9"></path>
                 <path d="m16 16-4-4-4 4"></path>
               </svg>
-              <div style="font-weight:600; font-size:13px; color:#fff;">Drag & drop your plan.json here</div>
+              <div style="font-weight:600; font-size:13px; color:var(--text-primary);">Drag & drop your plan.json here</div>
               <div style="font-size:11px; color:var(--text-muted);">or click to browse files</div>
               <input type="file" id="file-input" accept=".json,.tfstate" style="display:none;" />
             </div>
@@ -55,7 +55,7 @@ export class ImportModal {
               <textarea id="import-textarea" class="code-textarea" aria-label="Terraform plan JSON" aria-describedby="import-error-msg" placeholder='{"format_version": "1.2", "resource_changes": [ ... ]}'></textarea>
             </div>
 
-            <div id="import-error-msg" role="alert" style="color:#ef4444; font-size:12px; display:none;"></div>
+            <div id="import-error-msg" role="alert" style="color:var(--action-delete); font-size:12px; display:none;"></div>
           </div>
 
           <div class="modal-footer">
