@@ -105,9 +105,9 @@ export function renderSidebar(container, {
         <h4>Filter by Action</h4>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="btn btn-secondary action-filter-btn active" data-action="all" style="padding:4px 8px; font-size:11px;">All</button>
-          <button class="btn btn-secondary action-filter-btn" data-action="create" style="padding:4px 8px; font-size:11px; color:#10b981;">+ Create</button>
-          <button class="btn btn-secondary action-filter-btn" data-action="update" style="padding:4px 8px; font-size:11px; color:#f59e0b;">~ Update</button>
-          <button class="btn btn-secondary action-filter-btn" data-action="delete" style="padding:4px 8px; font-size:11px; color:#ef4444;">- Destroy</button>
+          <button class="btn btn-secondary action-filter-btn" data-action="create" style="padding:4px 8px; font-size:11px; color:var(--action-create);">+ Create</button>
+          <button class="btn btn-secondary action-filter-btn" data-action="update" style="padding:4px 8px; font-size:11px; color:var(--action-update);">~ Update</button>
+          <button class="btn btn-secondary action-filter-btn" data-action="delete" style="padding:4px 8px; font-size:11px; color:var(--action-delete);">- Destroy</button>
         </div>
       </div>
 
