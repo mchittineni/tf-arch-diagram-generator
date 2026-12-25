@@ -395,7 +395,16 @@ function commandServe(positionals, options) {
       return;
     }
 
-    const url = new URL(req.url, `http://${host}:${port}`);
+    // Paths such as "//" are not valid URLs and new URL() throws on them. Answer 400
+    // here so a bad request, or a page loading <img src="...//">, cannot stop the viewer.
+    let url;
+    try {
+      url = new URL(req.url, `http://${host}:${port}`);
+    } catch {
+      res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' });
+      res.end('Bad request');
+      return;
+    }
 
     if (url.pathname === '/plan.json') {
       if (!planPayload) {
