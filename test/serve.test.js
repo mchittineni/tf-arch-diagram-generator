@@ -109,6 +109,22 @@ test('tf-arch serve behaves correctly end to end', async (t) => {
     assert.equal((await head.arrayBuffer()).byteLength, 0, 'HEAD must carry no body');
   });
 
+  await t.test('answers 400 for a request path that cannot be parsed', async () => {
+    // fetch() normalises "//", so send the raw request line the way curl --path-as-is does.
+    const rawStatus = (rawPath) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: PORT, path: rawPath }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+
+    assert.equal(await rawStatus('//'), 400);
+    const after = await get('/');
+    assert.equal(after.status, 200, 'server must still be alive');
+  });
+
   await t.test('blocks path traversal in every encoding', async () => {
     const attempts = [
       '/../package.json',
