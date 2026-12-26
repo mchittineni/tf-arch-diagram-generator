@@ -98,9 +98,9 @@ export class ResourceInspector {
     let tagsHtml = '';
     if (Object.keys(tags).length > 0) {
       tagsHtml = Object.entries(tags).map(([k, v]) => `
-        <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
-          <span style="color:#94a3b8; font-family:var(--font-mono);">${escapeXml(k)}:</span>
-          <span style="color:#f8fafc; font-weight:500;">${escapeXml(typeof v === 'object' ? JSON.stringify(v) : v)}</span>
+        <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--line-faint-strong);">
+          <span style="color:var(--text-secondary); font-family:var(--font-mono);">${escapeXml(k)}:</span>
+          <span style="color:var(--text-primary); font-weight:500;">${escapeXml(typeof v === 'object' ? JSON.stringify(v) : v)}</span>
         </div>
       `).join('');
     } else {
@@ -150,13 +150,13 @@ export class ResourceInspector {
           </div>
           <div style="display:flex; flex-direction:column; gap:6px;">
             ${incomingEdges.length > 0 ? `
-              <div style="font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase; margin-top:2px; letter-spacing:0.04em;">
+              <div style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-top:2px; letter-spacing:0.04em;">
                 Inbound (${incomingEdges.length})
               </div>
               ${incomingEdges.map(e => renderLinkRow(e, true)).join('')}
             ` : ''}
             ${outgoingEdges.length > 0 ? `
-              <div style="font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase; margin-top:4px; letter-spacing:0.04em;">
+              <div style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-top:4px; letter-spacing:0.04em;">
                 Outbound (${outgoingEdges.length})
               </div>
               ${outgoingEdges.map(e => renderLinkRow(e, false)).join('')}
@@ -173,7 +173,7 @@ export class ResourceInspector {
             <div style="width:28px; height:28px;">${n.icon.svg}</div>
           </div>
           <div>
-            <h3 style="font-size:14px; font-weight:700; color:#fff;">${escapeXml(n.name)}</h3>
+            <h3 style="font-size:14px; font-weight:700; color:var(--text-primary);">${escapeXml(n.name)}</h3>
             <div style="font-size:11px; color:${n.icon.categoryColor}; font-weight:600;">
               ${escapeXml(n.icon.name)} <span style="color:var(--text-muted); font-weight:500;">· ${escapeXml(provider.shortName)}</span>
             </div>
@@ -189,7 +189,7 @@ export class ResourceInspector {
             <span style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Plan Action</span>
             <span class="stat-pill ${actionBadgeClass}" style="font-size:11px;">${actionLabel}</span>
           </div>
-          <div style="font-size:11px; font-family:var(--font-mono); color:#38bdf8; word-break:break-all;">
+          <div style="font-size:11px; font-family:var(--font-mono); color:var(--text-accent); word-break:break-all;">
             ${escapeXml(n.address)}
           </div>
         </div>
@@ -198,15 +198,15 @@ export class ResourceInspector {
         <div class="inspector-card">
           <div class="inspector-card-title">Placement & Scope</div>
           <div style="display:flex; flex-direction:column; gap:6px; font-size:12px;">
-            ${this.row('Cloud', provider.name, '#fff')}
+            ${this.row('Cloud', provider.name, 'var(--text-primary)')}
             ${this.row('Provider', n.providerName, '#fff')}
-            ${n.module ? this.row('Module', n.module, '#c4b5fd') : ''}
+            ${n.module ? this.row('Module', n.module, 'var(--module-accent)') : ''}
             ${n.group ? this.row(terms.group, n.group, '#fbbf24') : ''}
-            ${n.parentNetworkId ? this.row(terms.network, n.parentNetworkId, '#c084fc') : ''}
-            ${n.parentSubnetId ? this.row(terms.subnet, n.parentSubnetId, '#38bdf8') : ''}
-            ${n.zone ? this.row(terms.zone, n.zone, '#10b981') : ''}
-            ${n.region ? this.row(terms.region, n.region, '#10b981') : ''}
-            ${n.cidr ? this.row('CIDR', n.cidr, '#f8fafc') : ''}
+            ${n.parentNetworkId ? this.row(terms.network, n.parentNetworkId, 'var(--network-accent)') : ''}
+            ${n.parentSubnetId ? this.row(terms.subnet, n.parentSubnetId, 'var(--text-accent)') : ''}
+            ${n.zone ? this.row(terms.zone, n.zone, 'var(--action-create)') : ''}
+            ${n.region ? this.row(terms.region, n.region, 'var(--action-create)') : ''}
+            ${n.cidr ? this.row('CIDR', n.cidr, 'var(--text-primary)') : ''}
           </div>
         </div>
 
@@ -258,9 +258,9 @@ export class ResourceInspector {
   }
 
   formatValue(val) {
-    if (val === null || val === undefined) return '<span style="color:#64748b;">null</span>';
-    if (typeof val === 'boolean') return `<span style="color:#f59e0b;">${val}</span>`;
-    if (typeof val === 'number') return `<span style="color:#38bdf8;">${val}</span>`;
+    if (val === null || val === undefined) return '<span style="color:var(--text-muted);">null</span>';
+    if (typeof val === 'boolean') return `<span style="color:var(--action-update);">${val}</span>`;
+    if (typeof val === 'number') return `<span style="color:var(--text-accent);">${val}</span>`;
     if (typeof val === 'object') return escapeXml(JSON.stringify(val));
     return escapeXml(String(val));
   }
