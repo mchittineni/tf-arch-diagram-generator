@@ -203,10 +203,10 @@ const STDIN = '-';
 const planLabel = (planPath) => (planPath === STDIN ? 'stdin' : planPath);
 
 function readPlan(planPath) {
-  let raw;
+  let bytes;
   if (planPath === STDIN) {
     try {
-      raw = fs.readFileSync(0, 'utf8');
+      bytes = fs.readFileSync(0);
     } catch (err) {
       throw new Error(`Could not read the plan from stdin (${err.code || err.message}). Pipe it in: terraform show -json tfplan | tf-arch inspect -`);
     }
@@ -215,13 +215,19 @@ function readPlan(planPath) {
     // Read first and classify the failure afterwards: a check-then-read pair
     // would race with anything replacing the file in between.
     try {
-      raw = fs.readFileSync(resolved, 'utf8');
+      bytes = fs.readFileSync(resolved);
     } catch (err) {
       if (err.code === 'ENOENT') throw new Error(`Plan file not found: ${resolved}`);
       if (err.code === 'EISDIR') throw new Error(`${planPath} is a directory, not a plan file`);
       throw new Error(`Could not read ${planPath} (${err.code || err.message})`);
     }
   }
+
+  // Windows PowerShell can redirect a plan as UTF-16. TextDecoder strips the BOM.
+  let encoding = 'utf-8';
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
+  const raw = new TextDecoder(encoding).decode(bytes);
 
   // A binary plan (`terraform plan -out=tfplan`) is a zip archive.
   if (raw.startsWith('PK\u0003\u0004')) {

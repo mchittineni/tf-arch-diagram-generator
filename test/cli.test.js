@@ -193,3 +193,18 @@ test('caveats go to stderr: empty plans and unmodelled providers, while --json s
     assert.match(runFull(['render', mixed, '--out', path.join(dir, 'm.svg')]).stderr, /does not model yet/);
   });
 });
+
+test('inspect accepts byte order marks in files and stdin', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-arch-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const plan = fs.readFileSync(examplePlan, 'utf8');
+  const expected = JSON.parse(run(['inspect', examplePlan, '--json']));
+  const utf16 = Buffer.from('\uFEFF' + plan, 'utf16le');
+  for (const bytes of [Buffer.from('\uFEFF' + plan), utf16, Buffer.from(utf16).swap16()]) {
+    const file = path.join(dir, 'encoded.json');
+    fs.writeFileSync(file, bytes);
+    assert.deepEqual(JSON.parse(run(['inspect', file, '--json'])), expected);
+    const output = execFileSync(process.execPath, [cli, 'inspect', '-', '--json'], { input: bytes });
+    assert.deepEqual(JSON.parse(output), expected);
+  }
+});
