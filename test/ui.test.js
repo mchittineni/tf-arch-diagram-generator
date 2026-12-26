@@ -220,6 +220,34 @@ test('navbar and sidebar callbacks drive the app', async () => {
   assert.equal(app.diagramCanvas.filterProvider, 'gcp');
 });
 
+test('import modal: reopening clears the previous file selection', async () => {
+  const { app } = await mountApp();
+  const modal = app.importModal;
+  modal.open();
+  // jsdom disallows setting a non-empty file input value directly.
+  Object.defineProperty(modal.fileInput, 'value', { writable: true, value: 'plan.json' });
+  modal.close();
+  modal.open();
+  assert.equal(modal.fileInput.value, '');
+});
+
+test('import modal: selecting the same filename again reads the updated plan', async () => {
+  const { app, window } = await mountApp();
+  const modal = app.importModal;
+  const input = modal.fileInput;
+  modal.open();
+  Object.defineProperty(input, 'value', { writable: true, value: '' });
+  for (const name of ['first', 'updated']) {
+    const text = JSON.stringify({ resource_changes: [{ name }] });
+    const file = new window.File([text], 'plan.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.value = file.name;
+    input.dispatchEvent(new window.Event('change'));
+    assert.ok(await waitFor(() => modal.textarea.value === text));
+    assert.equal(input.value, '', 'the same path must be selectable again');
+  }
+});
+
 test('import modal: open, paste, validate, drag-drop and file read', async () => {
   const { app, window, document } = await mountApp();
   const modal = app.importModal;
