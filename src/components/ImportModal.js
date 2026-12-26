@@ -117,6 +117,8 @@ export class ImportModal {
     this.fileInput.addEventListener('change', (e) => {
       if (e.target.files.length > 0) {
         this.readFile(e.target.files[0]);
+        // Let the same path trigger change again after the plan is regenerated.
+        this.fileInput.value = '';
       }
     });
 
@@ -159,6 +161,7 @@ export class ImportModal {
     this.previouslyFocused = document.activeElement;
     this.backdrop.classList.add('open');
     this.textarea.value = '';
+    this.fileInput.value = '';
     this.errorMsg.style.display = 'none';
     this.textarea.focus();
   }
