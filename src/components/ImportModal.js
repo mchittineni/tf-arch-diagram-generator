@@ -149,7 +149,15 @@ export class ImportModal {
 
   readFile(file) {
     const reader = new FileReader();
+    this.textarea.value = '';
+    reader.onerror = () => {
+      this.showError('Could not read the selected file. Try again or paste the plan JSON.');
+    };
     reader.onload = (e) => {
+      if (e.target.result.startsWith('PK\u0003\u0004')) {
+        this.showError('This looks like a binary Terraform plan. Convert it first: terraform show -json tfplan > plan.json');
+        return;
+      }
       this.textarea.value = e.target.result;
       this.errorMsg.style.display = 'none';
     };

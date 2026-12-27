@@ -311,6 +311,41 @@ test('import modal: open, paste, validate, drag-drop and file read', async () =>
   assert.ok(!modal.isOpen);
 });
 
+test('import modal: a binary plan shows conversion advice and a JSON retry clears it', async () => {
+  const { app, window } = await mountApp();
+  const modal = app.importModal;
+  modal.open();
+  const binary = new window.File(['PK\u0003\u0004binary'], 'tfplan');
+  const drop = mouse(window, 'drop');
+  Object.defineProperty(drop, 'dataTransfer', { value: { files: [binary] } });
+  modal.dropzone.dispatchEvent(drop);
+  assert.ok(await waitFor(() => modal.errorMsg.style.display === 'block'));
+  assert.match(modal.errorMsg.textContent, /terraform show -json tfplan > plan\.json/);
+  assert.equal(modal.textarea.value, '');
+
+  const json = '{"resource_changes": []}';
+  const file = new window.File([json], 'plan.json');
+  Object.defineProperty(modal.fileInput, 'files', { value: [file] });
+  modal.fileInput.dispatchEvent(new window.Event('change'));
+  assert.ok(await waitFor(() => modal.textarea.value === json));
+  assert.equal(modal.errorMsg.style.display, 'none');
+});
+
+test('import modal: a read failure clears stale input and explains how to retry', async (t) => {
+  const { app, window } = await mountApp();
+  const modal = app.importModal;
+  modal.open();
+  modal.textarea.value = '{}';
+  t.mock.method(window.FileReader.prototype, 'readAsText', function () {
+    this.dispatchEvent(new window.Event('error'));
+  });
+  modal.readFile(new window.File([], 'plan.json'));
+  assert.equal(modal.textarea.value, '');
+  assert.equal(modal.errorMsg.style.display, 'block');
+  assert.match(modal.errorMsg.textContent, /could not read/i);
+  assert.ok(modal.isOpen);
+});
+
 test('inspector renders update diffs, deletions and value formatting', async () => {
   const { app, document } = await mountApp();
 
