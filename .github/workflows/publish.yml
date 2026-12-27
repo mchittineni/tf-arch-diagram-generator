@@ -105,6 +105,8 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
           TAP_REPO: mchittineni/homebrew-tap
           FORMULA_PATH: Formula/tf-arch.rb
+          # npm can take several minutes to list a new version: wait up to 10 (40 x 15 s).
+          BREW_FORMULA_RETRIES: 40
         run: |
           if [ -z "${GH_TOKEN:-}" ]; then
             echo "TAP_GITHUB_TOKEN not configured; skipping the Homebrew tap update."
