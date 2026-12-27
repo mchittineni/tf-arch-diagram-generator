@@ -108,6 +108,7 @@ def run(
     With check=True (default) a non-zero exit raises CommandError carrying
     the CLI's stderr, which is where it prints its human-readable messages.
     """
+    popen_kwargs.setdefault("encoding", "utf-8")
     completed = subprocess.run(
         build_command(args),
         capture_output=capture_output,
