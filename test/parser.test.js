@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { parseTerraformPlan } from '../src/parser/tfPlanParser.js';
 import { computeArchitectureLayout } from '../src/canvas/layoutEngine.js';
@@ -431,4 +432,58 @@ test('layout engine routes edges snapping to node perimeter with arrowhead clear
   const isAtCenter = Math.abs(edge.x2 - targetCenterX) < 1 && Math.abs(edge.y2 - targetCenterY) < 1;
   assert.ok(!isAtCenter, 'connector endpoint must snap to perimeter, not node center');
   assert.ok(edge.x1 !== undefined && edge.y1 !== undefined && edge.x2 !== undefined && edge.y2 !== undefined);
+});
+
+test('subnet group titles reflect zone, region fallback, or missing zone', () => {
+  // 1. GCP example: regional subnets use Region: <region>, not Zone: <region>
+  const gcpPlan = JSON.parse(readFileSync(new URL('../examples/gcp-web-platform.plan.json', import.meta.url), 'utf8'));
+  const gcpLayout = computeArchitectureLayout(parseTerraformPlan(gcpPlan));
+  const gcpTitles = gcpLayout.containers.filter(c => c.type === 'zone').map(c => c.title);
+  assert.ok(gcpTitles.includes('Region: us-central1'), `expected Region: us-central1, got ${JSON.stringify(gcpTitles)}`);
+  assert.ok(gcpTitles.includes('Region: us-east1'), `expected Region: us-east1, got ${JSON.stringify(gcpTitles)}`);
+  assert.ok(gcpTitles.every(t => !t.startsWith('Zone: ')), `unexpected Zone label for regional subnets: ${JSON.stringify(gcpTitles)}`);
+
+  // 2. Azure examples: no "Default Availability Zone"
+  for (const file of ['azure-three-tier.plan.json', 'azure-aks.plan.json']) {
+    const azPlan = JSON.parse(readFileSync(new URL(`../examples/${file}`, import.meta.url), 'utf8'));
+    const azLayout = computeArchitectureLayout(parseTerraformPlan(azPlan));
+    const azTitles = azLayout.containers.filter(c => c.type === 'zone').map(c => c.title);
+    assert.ok(azTitles.length > 0, `expected zone containers in ${file}`);
+    assert.ok(azTitles.every(t => !t.includes('Default Availability Zone')), `unexpected Default Availability Zone in ${file}: ${JSON.stringify(azTitles)}`);
+    assert.ok(azTitles.includes('No zone in the plan'), `expected "No zone in the plan" in ${file}, got ${JSON.stringify(azTitles)}`);
+  }
+
+  // 3. AWS three-tier example: still shows its two availability zones
+  const awsPlan = JSON.parse(readFileSync(new URL('../examples/aws-three-tier.plan.json', import.meta.url), 'utf8'));
+  const awsLayout = computeArchitectureLayout(parseTerraformPlan(awsPlan));
+  const awsTitles = awsLayout.containers.filter(c => c.type === 'zone').map(c => c.title);
+  assert.ok(awsTitles.filter(t => t.startsWith('Availability Zone: ')).length >= 2, `expected >=2 AWS Availability Zone titles, got ${JSON.stringify(awsTitles)}`);
+
+  // 4. Synthetic AWS subnet with region only (zone unknown until apply) -> Region: eu-west-1
+  const synthPlan = {
+    format_version: '1.2',
+    planned_values: {
+      root_module: {
+        resources: [
+          {
+            address: 'aws_vpc.main',
+            type: 'aws_vpc',
+            name: 'main',
+            provider_name: 'registry.terraform.io/hashicorp/aws',
+            values: { id: 'vpc-1', cidr_block: '10.0.0.0/16' }
+          },
+          {
+            address: 'aws_subnet.regional',
+            type: 'aws_subnet',
+            name: 'regional',
+            provider_name: 'registry.terraform.io/hashicorp/aws',
+            values: { id: 'subnet-1', vpc_id: 'vpc-1', cidr_block: '10.0.1.0/24', region: 'eu-west-1' }
+          }
+        ]
+      }
+    }
+  };
+  const synthLayout = computeArchitectureLayout(parseTerraformPlan(synthPlan));
+  const synthTitles = synthLayout.containers.filter(c => c.type === 'zone').map(c => c.title);
+  assert.deepEqual(synthTitles, ['Region: eu-west-1']);
 });
