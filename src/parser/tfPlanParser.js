@@ -58,6 +58,7 @@ export function parseTerraformPlan(planData) {
       action,
       before: rc.change?.before || {},
       after: rc.change?.after || {},
+      afterUnknown: rc.change?.after_unknown || {},
       module: rc.module_address || null
     }));
     stats[action] += 1;
@@ -143,7 +144,7 @@ function collectStateResources(json) {
   return out;
 }
 
-function buildNode({ address, id = address, name, type, providerNameRaw, action, before, after, module }) {
+function buildNode({ address, id = address, name, type, providerNameRaw, action, before, after, afterUnknown = {}, module }) {
   const provider = getProviderForType(type);
   const { hierarchy } = provider;
   const values = [after, before];
@@ -161,6 +162,7 @@ function buildNode({ address, id = address, name, type, providerNameRaw, action,
     icon: getIconForType(type),
     before: before || {},
     after: after || {},
+    afterUnknown,
     parentNetworkId: null,
     parentSubnetId: null,
     zone: stringifyRef(readFirstAttr(values, hierarchy.zoneKeys)),

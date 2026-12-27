@@ -51,15 +51,18 @@ export class ResourceInspector {
 
     const beforeAttrs = n.before || {};
     const afterAttrs = n.after || {};
-    const allKeys = Array.from(new Set([...Object.keys(beforeAttrs), ...Object.keys(afterAttrs)]));
+    const afterUnknown = n.afterUnknown || {};
+    const allKeys = new Set([...Object.keys(beforeAttrs), ...Object.keys(afterAttrs), ...Object.keys(afterUnknown)]);
 
     let diffRows = '';
     allKeys.forEach(k => {
       if (k === 'tags' || k === 'tags_all') return;
       const bVal = beforeAttrs[k];
-      const aVal = afterAttrs[k];
+      // Only true marks the entire attribute unknown. Nested masks still have known values.
+      const unknown = afterUnknown[k] === true;
+      const aVal = unknown ? '(known after apply)' : afterAttrs[k];
 
-      if (bVal !== undefined && aVal !== undefined && JSON.stringify(bVal) !== JSON.stringify(aVal)) {
+      if (bVal !== undefined && aVal !== undefined && (unknown || JSON.stringify(bVal) !== JSON.stringify(aVal))) {
         diffRows += `
           <tr class="diff-changed">
             <td class="attr-name">${escapeXml(k)}</td>
