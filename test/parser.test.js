@@ -487,3 +487,85 @@ test('subnet group titles reflect zone, region fallback, or missing zone', () =>
   const synthTitles = synthLayout.containers.filter(c => c.type === 'zone').map(c => c.title);
   assert.deepEqual(synthTitles, ['Region: eu-west-1']);
 });
+
+test('exported SVG legend wraps to stay within narrow diagrams and shows only present entries', () => {
+  const layout = {
+    bounds: { width: 420, height: 300 },
+    containers: [],
+    nodes: [
+      {
+        id: 'aws_lb.web',
+        name: 'web',
+        type: 'aws_lb',
+        action: 'create',
+        x: 40,
+        y: 60,
+        width: 170,
+        height: 76,
+        icon: { svg: '<svg viewBox="0 0 64 64"></svg>', name: 'ALB', categoryColor: '#38bdf8' }
+      },
+      {
+        id: 'aws_instance.app',
+        name: 'app',
+        type: 'aws_instance',
+        action: 'update',
+        x: 220,
+        y: 60,
+        width: 170,
+        height: 76,
+        icon: { svg: '<svg viewBox="0 0 64 64"></svg>', name: 'EC2', categoryColor: '#f59e0b' }
+      }
+    ],
+    edges: [
+      { id: 'e1', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Forward', type: 'traffic', srcPos: { x: 210, y: 98 }, tgtPos: { x: 220, y: 98 } },
+      { id: 'e2', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Secured By', type: 'security', srcPos: { x: 210, y: 108 }, tgtPos: { x: 220, y: 108 } },
+      { id: 'e3', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Route', type: 'dependency', srcPos: { x: 210, y: 118 }, tgtPos: { x: 220, y: 118 } },
+      { id: 'e4', source: 'aws_lb.web', target: 'aws_instance.app', label: 'VPC Peering', type: 'peering', srcPos: { x: 210, y: 128 }, tgtPos: { x: 220, y: 128 } },
+      { id: 'e5', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Data', type: 'solid', srcPos: { x: 210, y: 138 }, tgtPos: { x: 220, y: 138 } }
+    ]
+  };
+
+  const svg = renderStandaloneSvg(layout, { title: 'Narrow VPC' });
+  const widthMatch = svg.match(/<svg[^>]*width="(\d+)"/);
+  assert.ok(widthMatch, 'SVG should declare width');
+  const svgWidth = Number(widthMatch[1]);
+
+  const legendMatch = svg.match(/<g class="legend">([\s\S]*?)<\/g>/);
+  assert.ok(legendMatch, 'SVG should include legend group');
+  const legendMarkup = legendMatch[1];
+
+  // Present actions & link types appear; absent actions do not
+  assert.match(legendMarkup, /Create \(\+\)/);
+  assert.match(legendMarkup, /Modify \(~\)/);
+  assert.doesNotMatch(legendMarkup, /Destroy \(-\)/);
+  assert.doesNotMatch(legendMarkup, /Unchanged/);
+
+  assert.match(legendMarkup, /Traffic Flow/);
+  assert.match(legendMarkup, /Security\/Access/);
+  assert.match(legendMarkup, /Dependency/);
+  assert.match(legendMarkup, /Peering/);
+  assert.match(legendMarkup, /Reference/);
+
+  // Every legend text item must fit inside the SVG width (with estimated text width)
+  const textMatches = [...legendMarkup.matchAll(/<text x="(\d+(?:\.\d+)?)" y="(\d+(?:\.\d+)?)"[^>]*>([^<]+)<\/text>/g)];
+  assert.ok(textMatches.length >= 7, 'should render all present legend labels');
+  const distinctYs = new Set(textMatches.map(m => m[2]));
+  assert.ok(distinctYs.size >= 2, 'narrow diagram legend should wrap onto multiple rows');
+  for (const [, xStr, , label] of textMatches) {
+    const x = Number(xStr);
+    const estRight = x + label.length * 6.2;
+    assert.ok(estRight <= svgWidth, `legend label "${label}" extends past SVG width (${estRight} > ${svgWidth})`);
+  }
+
+  // Traffic edges render in blue matching the Traffic Flow legend entry
+  const trafficEdgeMatch = svg.match(/<g class="diagram-edge edge-traffic[\s\S]*?<path class="edge-path"[^>]*stroke="([^"]+)"/);
+  assert.ok(trafficEdgeMatch, 'should render traffic edge');
+  assert.match(trafficEdgeMatch[1], /rgba\(56,\s*189,\s*248,/);
+
+  // Legend link entries match edge colors and dash styles
+  assert.match(legendMarkup, /stroke="#38bdf8"[^>]*\/>\s*<text[^>]*>Traffic Flow/);
+  assert.match(legendMarkup, /stroke="#f59e0b"[^>]*stroke-dasharray="5 3"[^>]*\/>\s*<text[^>]*>Security\/Access/);
+  assert.match(legendMarkup, /stroke="#818cf8"[^>]*stroke-dasharray="6 4"[^>]*\/>\s*<text[^>]*>Dependency/);
+  assert.match(legendMarkup, /stroke="#c084fc"[^>]*\/>\s*<text[^>]*>Peering/);
+  assert.match(legendMarkup, /stroke="#94a3b8"[^>]*\/>\s*<text[^>]*>Reference/);
+});

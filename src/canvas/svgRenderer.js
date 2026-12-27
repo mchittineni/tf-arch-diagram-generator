@@ -207,6 +207,7 @@ export function renderEdges(edges = [], state = {}) {
     const midY = (srcPos.y + tgtPos.y) / 2;
     const labelWidth = Math.max(46, String(label || '').length * 5.6 + 12);
 
+    const isTraffic = type === 'traffic';
     const isSecurity = type === 'security';
     const isDependency = type === 'dependency';
     const isPeering = type === 'peering';
@@ -216,7 +217,11 @@ export function renderEdges(edges = [], state = {}) {
     let strokeDash = '';
     let marker = 'url(#arrowhead)';
 
-    if (isSecurity) {
+    if (isTraffic) {
+      strokeColor = 'rgba(56, 189, 248, 0.5)';
+      flowColor = '#7dd3fc';
+      marker = 'url(#arrowhead-active)';
+    } else if (isSecurity) {
       strokeColor = 'rgba(245, 158, 11, 0.45)';
       flowColor = '#fbbf24';
       strokeDash = 'stroke-dasharray="5 3"';
@@ -323,11 +328,99 @@ function stripProviderPrefix(type) {
  * Builds a complete, standalone SVG document for a computed layout — used by
  * `tf-arch render` and by the in-app export.
  */
+const LEGEND_ACTIONS = [
+  ['create', 'Create (+)'],
+  ['update', 'Modify (~)'],
+  ['delete', 'Destroy (-)'],
+  ['noop', 'Unchanged']
+];
+
+const LEGEND_LINK_TYPES = [
+  ['traffic', '#38bdf8', 'Traffic Flow', ''],
+  ['security', '#f59e0b', 'Security/Access', 'stroke-dasharray="5 3"'],
+  ['dependency', '#818cf8', 'Dependency', 'stroke-dasharray="6 4"'],
+  ['peering', '#c084fc', 'Peering', ''],
+  ['reference', '#94a3b8', 'Reference', '']
+];
+
+function classifyEdgeLegendType(edge) {
+  const type = edge?.type;
+  if (type === 'traffic' || type === 'security' || type === 'dependency' || type === 'peering') {
+    return type;
+  }
+  return 'reference';
+}
+
+function buildLegendLayout(nodes = [], containers = [], edges = [], padding = 40, svgWidth = 400) {
+  const presentActions = new Set();
+  for (const node of nodes) {
+    if (node?.action && ACTION_COLORS[node.action]) presentActions.add(node.action);
+  }
+  for (const container of containers) {
+    if (container?.action && ACTION_COLORS[container.action]) presentActions.add(container.action);
+  }
+
+  const presentLinks = new Set();
+  for (const edge of edges) {
+    presentLinks.add(classifyEdgeLegendType(edge));
+  }
+
+  const actionItems = LEGEND_ACTIONS
+    .filter(([action]) => presentActions.has(action))
+    .map(([action, label]) => ({
+      kind: 'action',
+      color: ACTION_COLORS[action],
+      label,
+      width: Math.ceil(16 + label.length * 6.5)
+    }));
+
+  const linkItems = LEGEND_LINK_TYPES
+    .filter(([key]) => presentLinks.has(key))
+    .map(([, color, label, dash]) => ({
+      kind: 'link',
+      color,
+      label,
+      dash,
+      width: Math.ceil(28 + label.length * 6.5)
+    }));
+
+  const items = [...actionItems, ...linkItems];
+  if (items.length === 0) {
+    return { rows: 0, placed: [] };
+  }
+
+  const maxRight = Math.max(padding + 120, svgWidth - padding);
+  const itemGap = 18;
+  const groupGap = 14;
+  const placed = [];
+  let cursorX = padding;
+  let row = 0;
+
+  items.forEach((item, idx) => {
+    const isLinkStart = item.kind === 'link' && idx > 0 && items[idx - 1].kind === 'action';
+    if (isLinkStart && cursorX > padding) {
+      cursorX += groupGap;
+    }
+    if (cursorX > padding && cursorX + item.width > maxRight) {
+      cursorX = padding;
+      row += 1;
+    }
+    placed.push({ ...item, x: cursorX, row });
+    cursorX += item.width + itemGap;
+  });
+
+  return { rows: row + 1, placed };
+}
+
 export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background = '#0b1120', legend = true } = {}) {
   const { bounds, containers, edges, nodes } = layout;
   const padding = 40;
   const width = bounds.width;
-  const height = bounds.height + (legend ? 70 : 0);
+  const rowHeight = 24;
+  const legendLayout = legend ? buildLegendLayout(nodes, containers, edges, padding, width) : { rows: 0, placed: [] };
+  const legendExtraHeight = legendLayout.rows > 0 ? 46 + (legendLayout.rows - 1) * rowHeight : 0;
+  const height = bounds.height + legendExtraHeight;
+  const legendStartY = bounds.height + 24;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}">
   <title>${escapeXml(title)}</title>
@@ -339,40 +432,27 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
     <g class="edges-layer">${renderEdges(edges)}</g>
     <g class="nodes-layer">${renderNodes(nodes)}</g>
   </g>
-  ${legend ? renderLegend(padding, height - 34) : ''}
+  ${legendLayout.rows > 0 ? renderLegend(legendLayout.placed, legendStartY, rowHeight) : ''}
 </svg>`;
 }
 
-function renderLegend(x, y) {
-  const actions = [
-    ['create', 'Create (+)'],
-    ['update', 'Modify (~)'],
-    ['delete', 'Destroy (-)'],
-    ['noop', 'Unchanged']
-  ];
-  const actionParts = actions.map(([action, label], i) => {
-    const itemX = x + i * 115;
+function renderLegend(placed, startY, rowHeight) {
+  const parts = placed.map(item => {
+    const y = startY + item.row * rowHeight;
+    if (item.kind === 'action') {
+      return `
+      <circle cx="${item.x + 6}" cy="${y}" r="5" fill="${item.color}"/>
+      <text x="${item.x + 16}" y="${y + 4}" fill="#94a3b8" font-size="11" font-family="${FONT_SANS}">${item.label}</text>
+    `;
+    }
+    const dashAttr = item.dash ? ` ${item.dash}` : '';
     return `
-      <circle cx="${itemX + 6}" cy="${y}" r="5" fill="${ACTION_COLORS[action]}"/>
-      <text x="${itemX + 16}" y="${y + 4}" fill="#94a3b8" font-size="11" font-family="${FONT_SANS}">${label}</text>
+      <line x1="${item.x}" y1="${y}" x2="${item.x + 22}" y2="${y}" stroke="${item.color}" stroke-width="2"${dashAttr}/>
+      <text x="${item.x + 28}" y="${y + 4}" fill="#94a3b8" font-size="11" font-family="${FONT_SANS}">${item.label}</text>
     `;
   }).join('');
 
-  const linkTypes = [
-    ['#38bdf8', 'Traffic Flow', ''],
-    ['#f59e0b', 'Security/Access', 'stroke-dasharray="3 2"'],
-    ['#818cf8', 'Dependency', 'stroke-dasharray="4 2"']
-  ];
-  const linksStartX = x + actions.length * 115 + 20;
-  const linkParts = linkTypes.map(([color, label, dash], i) => {
-    const itemX = linksStartX + i * 135;
-    return `
-      <line x1="${itemX}" y1="${y}" x2="${itemX + 22}" y2="${y}" stroke="${color}" stroke-width="2" ${dash}/>
-      <text x="${itemX + 28}" y="${y + 4}" fill="#94a3b8" font-size="11" font-family="${FONT_SANS}">${label}</text>
-    `;
-  }).join('');
-
-  return `<g class="legend">${actionParts}${linkParts}</g>`;
+  return `<g class="legend">${parts}</g>`;
 }
 
 function hexToRgba(hex, alpha) {
