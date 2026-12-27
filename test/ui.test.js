@@ -357,8 +357,9 @@ test('inspector renders update diffs, deletions and value formatting', async () 
         name: 'up',
         change: {
           actions: ['update'],
-          before: { instance_class: 'db.t3.medium', multi_az: false, retired_attr: 'gone', port: 5432 },
-          after: { instance_class: 'db.r6g.large', multi_az: true, new_attr: null, port: 5432, opts: { a: 1 }, tags: { Env: 'prod' } }
+          before: { instance_class: 'db.t3.medium', multi_az: false, retired_attr: 'gone', endpoint: 'old-host', port: 5432 },
+          after: { instance_class: 'db.r6g.large', multi_az: true, new_attr: null, port: 5432, opts: { a: 1 }, tags: { Env: 'prod' } },
+          after_unknown: { endpoint: true, opts: { b: true } }
         }
       },
       {
@@ -372,6 +373,12 @@ test('inspector renders update diffs, deletions and value formatting', async () 
         type: 'aws_sqs_queue',
         name: 'same',
         change: { actions: ['no-op'], before: { name: 'q' }, after: { name: 'q' } }
+      },
+      {
+        address: 'aws_sqs_queue.new',
+        type: 'aws_sqs_queue',
+        name: 'new',
+        change: { actions: ['create'], before: null, after: {}, after_unknown: { arn: true } }
       }
     ]
   };
@@ -379,17 +386,26 @@ test('inspector renders update diffs, deletions and value formatting', async () 
   app.loadPlan(plan);
 
   const inspector = app.inspector;
-  const [updated, deleted, unchanged] = app.parsedPlan.nodes;
+  const [updated, deleted, unchanged, created] = app.parsedPlan.nodes;
 
   inspector.show(updated);
   let html = document.getElementById('inspector-container').innerHTML;
   assert.match(html, /Update \(~\)/);
   assert.match(html, /db\.t3\.medium/, 'old value shown');
   assert.match(html, /db\.r6g\.large/, 'new value shown');
-  assert.match(html, /retired_attr/, 'removed attribute shown');
+  const row = key => [...document.querySelectorAll('#inspector-container .attr-name')]
+    .find(cell => cell.textContent === key).closest('tr');
+  assert.equal(row('retired_attr').className, 'diff-removed');
+  assert.equal(row('endpoint').className, 'diff-changed');
+  assert.equal(row('endpoint').cells[1].textContent.trim().replace(/\s+/g, ' '), 'old-host ➔ (known after apply)');
+  assert.equal(row('opts').cells[1].textContent, '{"a":1}');
   assert.match(html, /Env/, 'tags rendered');
   assert.match(html, /5432/, 'numbers formatted');
   assert.match(html, /true/, 'booleans formatted');
+
+  inspector.show(created);
+  assert.equal(row('arn').className, 'diff-added');
+  assert.equal(row('arn').cells[1].textContent, '(known after apply)');
 
   inspector.show(deleted);
   html = document.getElementById('inspector-container').innerHTML;
