@@ -50,6 +50,22 @@ export function truncate(str, maxLen) {
   return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 }
 
+export function truncateMiddle(str, maxLen) {
+  if (!str) return '';
+  const s = String(str);
+  if (s.length <= maxLen) return s;
+  const bracket = s.lastIndexOf('[');
+  if (bracket > 0) {
+    const suffix = s.slice(bracket);
+    if (suffix.length <= maxLen - 2) {
+      return `${s.slice(0, maxLen - 1 - suffix.length)}…${suffix}`;
+    }
+  }
+  const tail = Math.ceil((maxLen - 1) / 2);
+  const head = maxLen - 1 - tail;
+  return `${s.slice(0, head)}…${s.slice(s.length - tail)}`;
+}
+
 /**
  * Interaction styles shared by the live canvas and the exported SVG, so a
  * rendered file opened in a browser hovers and animates like the viewer.
@@ -295,7 +311,7 @@ export function renderNodes(nodes = [], state = {}) {
          transform="translate(${node.x}, ${node.y})"
          opacity="${isDimmed ? '0.2' : '1'}"
          style="cursor: pointer;">
-        <title>${escapeXml(node.name)} — ${escapeXml(node.type)} (${escapeXml(node.action)})</title>
+        <title>${escapeXml(node.displayName || node.name)} — ${escapeXml(node.type)} (${escapeXml(node.action)})</title>
         <rect class="node-card" width="${node.width}" height="${node.height}" rx="10"
               fill="#111827"
               stroke="${isSelected ? '#38bdf8' : hexToRgba(actionColor, 0.5)}"
@@ -306,7 +322,7 @@ export function renderNodes(nodes = [], state = {}) {
         ${tile}
         <g transform="translate(${iconX}, ${(node.height - iconSize) / 2})">${embedIcon(node.icon.svg, iconSize)}</g>
         <g transform="translate(56, 26)">
-          <text fill="#f8fafc" font-size="12" font-weight="700" font-family="${FONT_SANS}">${escapeXml(truncate(node.name, 14))}</text>
+          <text fill="#f8fafc" font-size="12" font-weight="700" font-family="${FONT_SANS}">${escapeXml(node.index != null ? truncateMiddle(node.displayName || node.name, 14) : truncate(node.displayName || node.name, 14))}</text>
           <text y="16" fill="#94a3b8" font-size="9.5" font-family="${FONT_MONO}">${escapeXml(truncate(stripProviderPrefix(node.type), 16))}</text>
           <text y="30" fill="${node.icon.categoryColor}" font-size="8.5" font-weight="600" font-family="${FONT_SANS}">${escapeXml(truncate(node.icon.name, 18))}</text>
         </g>
