@@ -158,10 +158,18 @@ function parseArgs(argv) {
   const positionals = [];
 
   for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
+    const rawArg = argv[i];
+    let arg = rawArg;
+    let inlineValue;
+    if (rawArg.startsWith('--') && rawArg.includes('=')) {
+      const eq = rawArg.indexOf('=');
+      arg = rawArg.slice(0, eq);
+      inlineValue = rawArg.slice(eq + 1);
+    }
     // A value-taking flag must be followed by a value, never by another flag:
     // `--title --out x.svg` used to silently set the title to "--out".
     const takeValue = () => {
+      if (inlineValue !== undefined) return inlineValue;
       const next = argv[i + 1];
       // `-` (stdin) and negative numbers are values, so the real validator can reject them.
       if (next === undefined || (next.startsWith('-') && next !== '-' && !/^-\d/.test(next))) {
@@ -170,19 +178,22 @@ function parseArgs(argv) {
       i += 1;
       return next;
     };
+    const rejectInlineValue = () => {
+      if (inlineValue !== undefined) throw new Error(`Option ${arg} does not take a value`);
+    };
 
     switch (arg) {
       case '-o': case '--out': options.out = takeValue(); break;
       case '-t': case '--title': options.title = takeValue(); break;
       case '-p': case '--port': options.port = parsePort(takeValue(), arg); break;
       case '--host': options.host = takeValue(); break;
-      case '--open': options.open = true; break;
-      case '--json': options.json = true; break;
-      case '-h': case '--help': options.help = true; break;
-      case '-v': case '--version': options.version = true; break;
+      case '--open': rejectInlineValue(); options.open = true; break;
+      case '--json': rejectInlineValue(); options.json = true; break;
+      case '-h': case '--help': rejectInlineValue(); options.help = true; break;
+      case '-v': case '--version': rejectInlineValue(); options.version = true; break;
       default:
-        if (arg.startsWith('-') && arg !== '-') throw new Error(`Unknown option: ${arg}`);
-        positionals.push(arg);
+        if (rawArg.startsWith('-') && rawArg !== '-') throw new Error(`Unknown option: ${rawArg}`);
+        positionals.push(rawArg);
     }
   }
   return { options, positionals };

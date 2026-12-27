@@ -208,3 +208,16 @@ test('inspect accepts byte order marks in files and stdin', (t) => {
     assert.deepEqual(JSON.parse(output), expected);
   }
 });
+
+test('long options accept --option=value including leading dashes', () => {
+  withTempDir((dir) => {
+    const outFile = path.join(dir, 'eq.svg');
+    const res = runFull(['render', examplePlan, `--out=${outFile}`, '--title=-prod']);
+    assert.equal(res.code, 0, res.stderr);
+    const svg = fs.readFileSync(outFile, 'utf8');
+    assert.match(svg, /-prod/);
+    const bad = runFull(['inspect', examplePlan, '--json=true']);
+    assert.notEqual(bad.code, 0);
+    assert.match(bad.stderr, /does not take a value/);
+  });
+});
