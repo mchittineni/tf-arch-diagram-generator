@@ -54,7 +54,7 @@ def render(
             target = Path(out) if out is not None else Path(tmp) / "architecture.svg"
             args = ["render", plan_file, "--out", str(target)]
             if title is not None:
-                args += ["--title", title]
+                args += [f"--title={title}"]
             _runtime.run(args)
             return target.read_text(encoding="utf-8")
 
@@ -92,7 +92,7 @@ def serve(
     if host is not None:
         args += ["--host", host]
     if title is not None:
-        args += ["--title", title]
+        args += [f"--title={title}"]
     if open_browser:
         args.append("--open")
 

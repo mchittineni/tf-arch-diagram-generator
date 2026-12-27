@@ -41,6 +41,10 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(svg.startswith("<svg xmlns"))
         self.assertIn("Landing Zone", svg)
 
+    def test_render_title_starting_with_a_dash(self):
+        svg = tf_arch.render(MULTI_CLOUD, title="-prod")
+        self.assertIn("-prod", svg)
+
     def test_render_writes_out_file_creating_parents(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "nested" / "diagram.svg"
