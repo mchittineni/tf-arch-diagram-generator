@@ -88,7 +88,7 @@ tf-arch inspect <plan.json> [options]   Print a plan summary
 
 ```bash
 # Explore a plan interactively
-tf-arch serve plan.json --open
+tf-arch serve plan.json --open           # reloads updated plan.json on browser refresh
 
 # Commit a diagram alongside your module
 tf-arch render plan.json --out docs/architecture.svg --title "Production"
