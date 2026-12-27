@@ -56,6 +56,24 @@ jobs:
               --out "release-artifacts/$(basename "$plan" .plan.json).svg"
           done
 
+      # The tap is updated last, after npm and PyPI. Check its token first, so a
+      # rejected one stops the job while nothing is published yet.
+      - name: Check the Homebrew tap token
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          TAP_REPO: mchittineni/homebrew-tap
+        run: |
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "TAP_GITHUB_TOKEN not configured; the Homebrew tap will not be updated."
+            exit 0
+          fi
+
+          if ! error="$(gh api "repos/${TAP_REPO}" 2>&1 >/dev/null)"; then
+            echo "::error::TAP_GITHUB_TOKEN cannot access ${TAP_REPO}, so nothing was published. ${error}"
+            exit 1
+          fi
+
       - name: Release
         id: release
         env:
@@ -100,6 +118,7 @@ jobs:
 
       - name: Update the Homebrew tap
         if: steps.release.outputs.tag != ''
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           TAG: ${{ steps.release.outputs.tag }}
@@ -113,11 +132,31 @@ jobs:
             exit 0
           fi
 
+          # Only a 404 means there is no formula yet; any other error stops the step.
+          # The sha of the current file is required to update it.
+          existing=""
+          if current="$(gh api "repos/${TAP_REPO}/contents/${FORMULA_PATH}" 2>tap-error.txt)"; then
+            existing="$(jq -r .sha <<<"$current")"
+            jq -r .content <<<"$current" | base64 -d > current.rb
+            tap_version="$(sed -n 's/^  url ".*-\([0-9][0-9.]*\)\.tgz"$/\1/p' current.rb)"
+            if [ -z "$tap_version" ]; then
+              echo "::error::Could not find the version in ${FORMULA_PATH} in ${TAP_REPO}."
+              exit 1
+            fi
+            # Re-running an older release must not replace a newer formula.
+            newest="$(printf '%s\n' "$tap_version" "${TAG#v}" | sort -V | tail -n1)"
+            if [ "$newest" != "${TAG#v}" ]; then
+              echo "Tap already has ${tap_version}, which is newer than ${TAG}; leaving it in place."
+              exit 0
+            fi
+          elif ! grep -q 'HTTP 404' tap-error.txt; then
+            echo "::error::Could not read ${FORMULA_PATH} from ${TAP_REPO}. $(cat tap-error.txt)"
+            exit 1
+          fi
+
           node scripts/brew-formula.mjs "$TAG" > tf-arch.rb
 
-          # sha of the current file is required to update it; absent on first publish.
-          existing="$(gh api "repos/${TAP_REPO}/contents/${FORMULA_PATH}" --jq .sha 2>/dev/null || true)"
-          if [ -n "$existing" ] && gh api "repos/${TAP_REPO}/contents/${FORMULA_PATH}" --jq .content | base64 -d | cmp -s - tf-arch.rb; then
+          if [ -n "$existing" ] && cmp -s current.rb tf-arch.rb; then
             echo "Tap already at ${TAG}; nothing to do."
             exit 0
           fi
@@ -127,5 +166,5 @@ jobs:
                 -f content="$(base64 < tf-arch.rb | tr -d '\n')"
                 -f "committer[name]=github-actions[bot]"
                 -f "committer[email]=41898282+github-actions[bot]@users.noreply.github.com")
-          [ -n "$existing" ] && args+=(-f sha="$existing")
+          if [ -n "$existing" ]; then args+=(-f sha="$existing"); fi
           gh api "${args[@]}" --jq '.commit.html_url'
