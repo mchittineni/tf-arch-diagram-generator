@@ -64,6 +64,39 @@ test('tf-arch rejects unknown commands and options with usage help', () => {
   assert.throws(() => run(['inspect']), (err) => /inspect requires a plan file/.test(err.stderr));
 });
 
+test('tf-arch accepts --option=value, including values that start with a dash', () => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-arch-'));
+  try {
+    const outFile = path.join(outDir, 'diagram.svg');
+    const stdout = run(['render', examplePlan, `--out=${outFile}`, '--title=-prod']);
+    assert.match(stdout, /Wrote/);
+    assert.ok(fs.readFileSync(outFile, 'utf8').includes('-prod'));
+
+    const equalsInValue = path.join(outDir, 'a=b.svg');
+    run(['render', examplePlan, `--out=${equalsInValue}`]);
+    assert.ok(fs.existsSync(equalsInValue));
+
+    assert.match(run(['--help']), /--name=value/);
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test('tf-arch rejects an empty --option= value and a value on a switch', () => {
+  assert.throws(
+    () => run(['render', examplePlan, '--out=']),
+    (err) => err.status === 1 && /--out requires a value/.test(err.stderr)
+  );
+  assert.throws(
+    () => run(['inspect', examplePlan, '--json=yes']),
+    (err) => err.status === 1 && /--json does not take a value/.test(err.stderr)
+  );
+  assert.throws(
+    () => run(['render', examplePlan, '--title', '--out', 'x.svg']),
+    (err) => /--title requires a value/.test(err.stderr)
+  );
+});
+
 test('tf-arch inspect prints the human-readable summary', () => {
   const out = run(['inspect', examplePlan]);
   assert.match(out, /Plan summary/);

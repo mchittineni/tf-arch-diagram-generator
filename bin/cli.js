@@ -125,6 +125,8 @@ Options
   -h, --help           Show this help
   -v, --version        Show version
 
+  Long options also accept --name=value, e.g. --out=diagram.svg or --title=-prod.
+
 Exit codes: 0 success · 1 error (details on stderr). Warnings go to stderr, so
 \`inspect --json\` stays clean JSON on stdout.
 
@@ -159,9 +161,18 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    // Long options also accept `--name=value`: the only way to pass a value
+    // starting with a dash (`--title=-prod`), and how Terraform writes flags.
+    const eq = arg.startsWith('--') ? arg.indexOf('=') : -1;
+    const name = eq > 0 ? arg.slice(0, eq) : arg;
+    const inline = eq > 0 ? arg.slice(eq + 1) : undefined;
     // A value-taking flag must be followed by a value, never by another flag:
     // `--title --out x.svg` used to silently set the title to "--out".
     const takeValue = () => {
+      if (inline !== undefined) {
+        if (inline === '') throw new Error(`Option ${name} requires a value`);
+        return inline;
+      }
       const next = argv[i + 1];
       // `-` (stdin) and negative numbers are values, so the real validator can reject them.
       if (next === undefined || (next.startsWith('-') && next !== '-' && !/^-\d/.test(next))) {
@@ -170,16 +181,19 @@ function parseArgs(argv) {
       i += 1;
       return next;
     };
+    const rejectValue = () => {
+      if (inline !== undefined) throw new Error(`Option ${name} does not take a value`);
+    };
 
-    switch (arg) {
+    switch (name) {
       case '-o': case '--out': options.out = takeValue(); break;
       case '-t': case '--title': options.title = takeValue(); break;
-      case '-p': case '--port': options.port = parsePort(takeValue(), arg); break;
+      case '-p': case '--port': options.port = parsePort(takeValue(), name); break;
       case '--host': options.host = takeValue(); break;
-      case '--open': options.open = true; break;
-      case '--json': options.json = true; break;
-      case '-h': case '--help': options.help = true; break;
-      case '-v': case '--version': options.version = true; break;
+      case '--open': rejectValue(); options.open = true; break;
+      case '--json': rejectValue(); options.json = true; break;
+      case '-h': case '--help': rejectValue(); options.help = true; break;
+      case '-v': case '--version': rejectValue(); options.version = true; break;
       default:
         if (arg.startsWith('-') && arg !== '-') throw new Error(`Unknown option: ${arg}`);
         positionals.push(arg);
