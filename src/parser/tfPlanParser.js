@@ -53,6 +53,7 @@ export function parseTerraformPlan(planData) {
       // shares the address with its successor, so give it a distinct id.
       id: rc.deposed ? `${address}#deposed-${rc.deposed}` : address,
       name: rc.name,
+      index: rc.index,
       type,
       providerNameRaw: rc.provider_name,
       action,
@@ -71,6 +72,7 @@ export function parseTerraformPlan(planData) {
       allNodes.push(buildNode({
         address: r.address,
         name: r.name,
+        index: r.index,
         type: r.type,
         providerNameRaw: r.provider_name,
         action: 'create',
@@ -144,7 +146,13 @@ function collectStateResources(json) {
   return out;
 }
 
-function buildNode({ address, id = address, name, type, providerNameRaw, action, before, after, afterUnknown = {}, module }) {
+function formatIndex(index) {
+  if (typeof index === 'number') return `[${index}]`;
+  if (typeof index === 'string') return `[${JSON.stringify(index)}]`;
+  return '';
+}
+
+function buildNode({ address, id = address, name, index, type, providerNameRaw, action, before, after, afterUnknown = {}, module }) {
   const provider = getProviderForType(type);
   const { hierarchy } = provider;
   const values = [after, before];
@@ -153,6 +161,8 @@ function buildNode({ address, id = address, name, type, providerNameRaw, action,
     id,
     address,
     name: name || address,
+    index: index !== undefined && index !== null ? index : null,
+    displayName: `${name || address}${formatIndex(index)}`,
     type,
     providerId: provider.id,
     provider,
