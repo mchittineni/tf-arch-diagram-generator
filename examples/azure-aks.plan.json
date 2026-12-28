@@ -157,6 +157,7 @@
           "create"
         ],
         "after": {
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-platform-weu/providers/Microsoft.ContainerRegistry/registries/acrplatformweu",
           "name": "acrplatformweu",
           "sku": "Premium",
           "location": "westeurope"
@@ -291,7 +292,7 @@
         ],
         "after": {
           "role_definition_name": "AcrPull",
-          "scope": "acrplatformweu"
+          "scope": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-platform-weu/providers/Microsoft.ContainerRegistry/registries/acrplatformweu"
         }
       }
     },
