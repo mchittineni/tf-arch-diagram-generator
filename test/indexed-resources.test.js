@@ -56,6 +56,8 @@ test('keys with quotes and < are escaped and long keys stay distinct after trunc
     { address: 'aws_sqs_queue.q["a<b"]', type: 'aws_sqs_queue', name: 'q', index: 'a<b', actions: ['create'] },
     { address: 'aws_instance.private_worker["region-eu-west-1a"]', type: 'aws_instance', name: 'private_worker', index: 'region-eu-west-1a', actions: ['create'] },
     { address: 'aws_instance.private_worker["region-eu-west-1b"]', type: 'aws_instance', name: 'private_worker', index: 'region-eu-west-1b', actions: ['create'] },
+    { address: 'aws_instance.private_worker["orders-prod"]', type: 'aws_instance', name: 'private_worker', index: 'orders-prod', actions: ['create'] },
+    { address: 'aws_instance.private_worker["billing-prod"]', type: 'aws_instance', name: 'private_worker', index: 'billing-prod', actions: ['create'] },
   ]);
 
   const parsed = parseTerraformPlan(plan);
@@ -67,4 +69,12 @@ test('keys with quotes and < are escaped and long keys stay distinct after trunc
   const labelB = truncateMiddle('private_worker["region-eu-west-1b"]', 14);
   assert.notEqual(labelA, labelB);
   assert.ok(labelA.length <= 14 && labelB.length <= 14);
+
+  const orders = truncateMiddle('private_worker["orders-prod"]', 14);
+  const billing = truncateMiddle('private_worker["billing-prod"]', 14);
+  assert.equal(orders, 'p…["ord…prod"]');
+  assert.equal(billing, 'p…["bil…prod"]');
+  assert.ok(orders.length <= 14 && billing.length <= 14);
+  assert.ok(svg.includes('p…[&quot;ord…prod&quot;]'));
+  assert.ok(svg.includes('p…[&quot;bil…prod&quot;]'));
 });

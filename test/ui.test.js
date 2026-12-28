@@ -56,6 +56,32 @@ async function waitFor(condition, timeout = 2000) {
   return true;
 }
 
+test('canvas: hovering indexed resources shows their distinct display names', async () => {
+  const { app, window, document } = await mountApp();
+  app.loadPlan({
+    format_version: '1.2',
+    terraform_version: '1.8.0',
+    resource_changes: [0, 1].map(index => ({
+      address: `aws_instance.web[${index}]`,
+      type: 'aws_instance',
+      name: 'web',
+      index,
+      provider_name: 'registry.terraform.io/hashicorp/aws',
+      change: { actions: ['create'], before: {}, after: {} }
+    }))
+  });
+
+  const tooltip = document.getElementById('canvas-tooltip');
+  for (const index of [0, 1]) {
+    const el = document.querySelector(`.diagram-node[data-id="aws_instance.web[${index}]"]`);
+    assert.ok(el, 'indexed resource should be rendered');
+    el.dispatchEvent(mouse(window, 'mouseenter', { clientX: 5, clientY: 5 }));
+    assert.equal(tooltip.style.display, 'block');
+    assert.equal(tooltip.firstElementChild.textContent, `web[${index}]`);
+    el.dispatchEvent(mouse(window, 'mouseleave'));
+  }
+});
+
 test('canvas: pan, zoom clamping, fit, reset and filters', async () => {
   const { app, window, document } = await mountApp();
   const canvas = app.diagramCanvas;

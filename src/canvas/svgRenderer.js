@@ -54,11 +54,23 @@ export function truncateMiddle(str, maxLen) {
   if (!str) return '';
   const s = String(str);
   if (s.length <= maxLen) return s;
-  const bracket = s.lastIndexOf('[');
+  const stringBracket = s.endsWith('"]') ? s.lastIndexOf('["') : -1;
+  const bracket = stringBracket > 0 ? stringBracket : s.lastIndexOf('[');
   if (bracket > 0) {
     const suffix = s.slice(bracket);
     if (suffix.length <= maxLen - 2) {
       return `${s.slice(0, maxLen - 1 - suffix.length)}…${suffix}`;
+    }
+    // A long for_each key needs room for both its beginning and ending.
+    if (stringBracket === bracket) {
+      const shortName = bracket === 1 ? s[0] : `${s[0]}…`;
+      const budget = maxLen - shortName.length - 4; // bracket and quote characters
+      if (budget >= 3) {
+        const key = suffix.slice(2, -2);
+        const tail = Math.ceil((budget - 1) / 2);
+        const head = budget - 1 - tail;
+        return `${shortName}["${key.slice(0, head)}…${key.slice(-tail)}"]`;
+      }
     }
   }
   const tail = Math.ceil((maxLen - 1) / 2);
