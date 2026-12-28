@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import os from 'node:os';
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,15 +22,16 @@ const distDir = path.join(root, 'dist');
 
 const PORT = 5710 + (process.pid % 200); // avoid collisions across runners
 
-function startServer(extraArgs = []) {
+function startServer(extraArgs = [], port = PORT) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, 'serve', examplePlan, '--port', String(PORT), ...extraArgs], {
+    const child = spawn(process.execPath, [cli, 'serve', examplePlan, '--port', String(port), ...extraArgs], {
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';
     const onData = (chunk) => {
       output += chunk;
-      if (output.includes('viewer running')) resolve(child);
+      const address = output.match(/viewer running at (http:\/\/[^\s]+)\s/);
+      if (address) resolve({ child, port: Number(new URL(address[1]).port) });
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
@@ -57,7 +59,7 @@ test('tf-arch serve behaves correctly end to end', async (t) => {
     return;
   }
 
-  const server = await startServer();
+  const { child: server } = await startServer();
   t.after(() => stopServer(server));
 
   await t.test('serves the app and the plan', async () => {
@@ -186,6 +188,66 @@ test('tf-arch serve behaves correctly end to end', async (t) => {
     assert.equal(index.headers.get('cache-control'), 'no-cache', 'the shell must revalidate');
   });
 });
+
+// Probe IPv6 support independently of the CLI: a startup or HTTP regression
+// must fail the test, not be mistaken for a machine without IPv6.
+async function supportsIPv6() {
+  const probe = net.createServer();
+  try {
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '::1', resolve);
+    });
+  } catch (err) {
+    if (['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'].includes(err.code)) return false;
+    throw err;
+  }
+  await new Promise(resolve => probe.close(resolve));
+  return true;
+}
+
+for (const host of ['::1', '::']) {
+  test(`tf-arch serve on IPv6 (${host}) handles requests and retains the HTTP guards`, async (t) => {
+    if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+      t.skip('dist/ not built');
+      return;
+    }
+    if (!await supportsIPv6()) {
+      t.skip('IPv6 loopback unavailable');
+      return;
+    }
+
+    // Use a free port and connect over loopback even for the wildcard bind.
+    const { child, port } = await startServer(['--host', host], 0);
+    t.after(() => stopServer(child));
+    const request = (pathname, options = {}) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '::1', port, path: pathname, ...options }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { body += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+        res.on('error', reject);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+
+    const index = await request('/');
+    assert.equal(index.status, 200);
+    assert.match(index.headers['content-type'], /text\/html/);
+    assert.ok(index.headers['content-security-policy']);
+
+    const plan = await request('/plan.json');
+    assert.equal(plan.status, 200);
+    assert.deepEqual(JSON.parse(plan.body).plan, JSON.parse(fs.readFileSync(examplePlan, 'utf8')));
+
+    assert.equal((await request('/plan.json', { headers: { Host: 'attacker.example' } })).status, 403);
+    assert.equal((await request('/', { method: 'POST' })).status, 405);
+    assert.equal((await request('//')).status, 400);
+    assert.equal((await request('/..%2fpackage.json')).status, 404);
+    assert.equal((await request('/')).status, 200, 'server must still be alive');
+  });
+}
 
 test('tf-arch serve without a plan answers /plan.json with 404', async (t) => {
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {

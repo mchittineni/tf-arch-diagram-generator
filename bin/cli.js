@@ -469,7 +469,9 @@ function commandServe(positionals, options) {
     // here so a bad request, or a page loading <img src="...//">, cannot stop the viewer.
     let url;
     try {
-      url = new URL(req.url, `http://${host}:${port}`);
+      // Only the pathname is used below; a fixed base works for every bind
+      // address, including raw IPv6 literals. Host validation stays above.
+      url = new URL(req.url, 'http://localhost');
     } catch {
       res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' });
       res.end('Bad request');
