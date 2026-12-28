@@ -235,6 +235,8 @@ export class App {
       });
 
       // Render Canvas
+      this.inspector.hide();
+      this.diagramCanvas.resetPlanState();
       this.diagramCanvas.render(this.layoutData);
 
       // Auto fit after render

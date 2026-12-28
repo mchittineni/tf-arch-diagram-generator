@@ -17,17 +17,22 @@ export class DiagramCanvas {
     this.dragStartX = 0;
     this.dragStartY = 0;
 
-    this.selectedNodeId = null;
-    this.filterCategory = 'all';
-    this.filterAction = 'all';
-    this.filterProvider = 'all';
-    this.searchTerm = '';
+    this.resetPlanState();
     this.showEdgeLabels = true;
 
     this.layoutData = null;
 
     this.initCanvas();
     this.bindEvents();
+  }
+
+  // Reset in one pass before rendering the new plan, without redrawing the old one.
+  resetPlanState() {
+    this.selectedNodeId = null;
+    this.filterCategory = 'all';
+    this.filterAction = 'all';
+    this.filterProvider = 'all';
+    this.searchTerm = '';
   }
 
   initCanvas() {
