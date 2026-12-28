@@ -120,7 +120,7 @@ export class ResourceInspector {
     const renderLinkRow = (edge, isIncoming) => {
       const peerId = isIncoming ? edge.source : edge.target;
       const peerNode = nodeMap.get(peerId);
-      const peerName = peerNode?.name || peerId;
+      const peerName = peerNode?.displayName || peerNode?.name || peerId;
       const peerType = peerNode?.type || '';
       const peerIconSvg = peerNode?.icon?.svg || '<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="8" fill="#94a3b8"/></svg>';
       const relation = edge.relation || 'dependency';
@@ -176,7 +176,7 @@ export class ResourceInspector {
             <div style="width:28px; height:28px;">${n.icon.svg}</div>
           </div>
           <div>
-            <h3 style="font-size:14px; font-weight:700; color:#fff;">${escapeXml(n.name)}</h3>
+            <h3 style="font-size:14px; font-weight:700; color:#fff;">${escapeXml(n.displayName || n.name)}</h3>
             <div style="font-size:11px; color:${n.icon.categoryColor}; font-weight:600;">
               ${escapeXml(n.icon.name)} <span style="color:var(--text-muted); font-weight:500;">· ${escapeXml(provider.shortName)}</span>
             </div>

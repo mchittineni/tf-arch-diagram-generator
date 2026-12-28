@@ -63,7 +63,7 @@ export function renderSidebar(container, {
       <div class="resource-tree-item" data-id="${escapeXml(n.id)}">
         <div class="resource-tree-name">
           <span style="width:8px; height:8px; border-radius:50%; background:${escapeXml(n.icon.categoryColor)}; flex-shrink:0;"></span>
-          <span title="${escapeXml(n.address)}">${escapeXml(n.name)}</span>
+          <span title="${escapeXml(n.address)}">${escapeXml(n.displayName || n.name)}</span>
         </div>
         <span class="stat-pill ${escapeXml(n.action)}" style="font-size:10px; padding:2px 6px;">${actionBadge}</span>
       </div>

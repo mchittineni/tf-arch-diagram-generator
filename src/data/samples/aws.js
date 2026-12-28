@@ -488,6 +488,7 @@ export const AWS_SAMPLES = {
           change: {
             actions: ['create'],
             after: {
+              arn: 'arn:aws:kms:us-west-2:123456789012:key/cmk-01',
               description: 'Customer Managed Key for EKS envelope encryption',
               enable_key_rotation: true
             }
