@@ -837,3 +837,17 @@ test('ARNs are found inside policies and invocation URIs', () => {
   assert.ok(edges.includes('aws_lambda_permission.orders -> aws_lambda_function.orders'));
   assert.ok(!edges.includes('aws_lambda_permission.orders -> aws_lambda_function.orders_dlq'));
 });
+
+test('sample plans connect the EKS secret to its key and the AKS role assignment to its registry', () => {
+  const example = (file) => JSON.parse(readFileSync(new URL(`../examples/${file}`, import.meta.url), 'utf8'));
+  const cases = [
+    [[SAMPLE_PLANS.eksCluster.data, example('aws-eks.plan.json')], 'aws_secretsmanager_secret.db_credentials', 'aws_kms_key.cmk'],
+    [[SAMPLE_PLANS.azureAks.data, example('azure-aks.plan.json')], 'azurerm_role_assignment.acr_pull', 'azurerm_container_registry.platform']
+  ];
+  for (const [plans, source, target] of cases) {
+    for (const plan of plans) {
+      const { edges } = parseTerraformPlan(plan);
+      assert.ok(edges.some((e) => e.source === source && e.target === target), `${source} -> ${target}`);
+    }
+  }
+});

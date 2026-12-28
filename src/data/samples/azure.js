@@ -350,7 +350,12 @@ export const AZURE_SAMPLES = {
           type: 'azurerm_container_registry',
           name: 'platform',
           provider_name: 'registry.terraform.io/hashicorp/azurerm',
-          change: change(['create'], { name: 'acrplatformweu', sku: 'Premium', location: 'westeurope' })
+          change: change(['create'], {
+            id: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-platform-weu/providers/Microsoft.ContainerRegistry/registries/acrplatformweu',
+            name: 'acrplatformweu',
+            sku: 'Premium',
+            location: 'westeurope'
+          })
         },
         {
           address: 'azurerm_postgresql_flexible_server.core',
@@ -414,7 +419,10 @@ export const AZURE_SAMPLES = {
           type: 'azurerm_role_assignment',
           name: 'acr_pull',
           provider_name: 'registry.terraform.io/hashicorp/azurerm',
-          change: change(['create'], { role_definition_name: 'AcrPull', scope: 'acrplatformweu' })
+          change: change(['create'], {
+            role_definition_name: 'AcrPull',
+            scope: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-platform-weu/providers/Microsoft.ContainerRegistry/registries/acrplatformweu'
+          })
         },
         {
           address: 'azurerm_log_analytics_workspace.platform',
