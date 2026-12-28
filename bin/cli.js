@@ -382,17 +382,56 @@ function commandServe(positionals, options) {
   }
 
   let planPayload = null;
-  if (planPath) {
+  let lastPlanSig = null;
+  const planTitle = planPath
+    ? (options.title || (planPath === STDIN ? 'Terraform Architecture' : path.basename(planPath)))
+    : null;
+
+  const loadPlanPayload = () => {
+    const stat = planPath && planPath !== STDIN ? fs.statSync(planPath) : null;
     const plan = readPlan(planPath);
-    // Fail fast on an unparseable plan rather than in the browser.
     const { parsed } = buildDiagram(plan, 'serve');
-    reportPlanCaveats(parsed, planPath);
-    planPayload = JSON.stringify({
-      title: options.title || (planPath === STDIN ? 'Terraform Architecture' : path.basename(planPath)),
-      plan
+    const payload = JSON.stringify({
+      title: planTitle,
+      plan,
+      ...(stat ? { updatedAt: stat.mtime.toISOString() } : {})
     });
-    console.log(`Loaded ${planLabel(planPath)}: ${parsed.nodes.length} resources · clouds: ${parsed.providers.map(p => p.shortName).join(', ') || 'none detected'}`);
+    return {
+      payload,
+      parsed,
+      sig: stat ? `${stat.mtimeMs}:${stat.size}` : null
+    };
+  };
+
+  if (planPath) {
+    // Fail fast on an unparseable plan rather than in the browser.
+    const loaded = loadPlanPayload();
+    reportPlanCaveats(loaded.parsed, planPath);
+    planPayload = loaded.payload;
+    lastPlanSig = loaded.sig;
+    console.log(`Loaded ${planLabel(planPath)}: ${loaded.parsed.nodes.length} resources · clouds: ${loaded.parsed.providers.map(p => p.shortName).join(', ') || 'none detected'}`);
   }
+
+  const refreshPlanIfChanged = () => {
+    if (!planPath || planPath === STDIN) return;
+    let stat;
+    try {
+      stat = fs.statSync(planPath);
+    } catch (err) {
+      warn(`could not stat ${planPath} (${err.code || err.message}); keeping last good plan.`);
+      return;
+    }
+    const sig = `${stat.mtimeMs}:${stat.size}`;
+    if (sig === lastPlanSig) return;
+    try {
+      const loaded = loadPlanPayload();
+      planPayload = loaded.payload;
+      lastPlanSig = loaded.sig;
+      console.log(`Reloaded ${planLabel(planPath)}: ${loaded.parsed.nodes.length} resources`);
+    } catch (err) {
+      warn(`could not reload ${planPath} (${err.message}); keeping last good plan.`);
+    }
+  };
 
   const requestedPort = Number.isInteger(options.port) ? options.port : 5173;
   const host = options.host || '127.0.0.1';
@@ -427,6 +466,7 @@ function commandServe(positionals, options) {
     }
 
     if (url.pathname === '/plan.json') {
+      refreshPlanIfChanged();
       if (!planPayload) {
         res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'application/json' });
         res.end('{"error":"no plan supplied"}');

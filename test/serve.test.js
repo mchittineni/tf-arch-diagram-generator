@@ -251,3 +251,74 @@ test('tf-arch serve reports a port conflict instead of crashing with a stack', a
   assert.match(result.err, /already in use/);
   assert.doesNotMatch(result.err, /at Server/, 'no raw stack trace');
 });
+
+test('tf-arch serve reloads modified plan files and survives invalid or missing files', async (t) => {
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    t.skip('dist/ not built');
+    return;
+  }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-arch-reload-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const planFile = path.join(tmpDir, 'plan.json');
+  const makePlan = (names) => JSON.stringify({
+    resource_changes: names.map((name) => ({
+      address: `aws_s3_bucket.${name}`,
+      type: 'aws_s3_bucket',
+      name,
+      provider_name: 'registry.terraform.io/hashicorp/aws',
+      change: { actions: ['create'], after: {} }
+    }))
+  });
+
+  fs.writeFileSync(planFile, makePlan(['one']));
+  const port = PORT + 3;
+  const child = spawn(process.execPath, [cli, 'serve', planFile, '--port', String(port)], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  t.after(() => stopServer(child));
+
+  await new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (c) => { out += c; if (out.includes('viewer running')) resolve(); });
+    child.stderr.on('data', (c) => { out += c; });
+    child.once('exit', (code) => reject(new Error(`server exited (${code}): ${out}`)));
+    setTimeout(() => reject(new Error('server did not start')), 10_000).unref();
+  });
+
+  const fetchPlan = async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/plan.json`);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+
+  // Initial load
+  const first = await fetchPlan();
+  assert.equal(first.plan.resource_changes.length, 1);
+
+  // Replace file with a different plan and bump mtime so signature changes reliably
+  fs.writeFileSync(planFile, makePlan(['one', 'two', 'three']));
+  const future = new Date(Date.now() + 2000);
+  fs.utimesSync(planFile, future, future);
+  const second = await fetchPlan();
+  assert.equal(second.plan.resource_changes.length, 3);
+
+  // Half-written invalid JSON must keep serving the last good plan without crashing
+  fs.writeFileSync(planFile, '{"resource_changes": [');
+  const future2 = new Date(Date.now() + 4000);
+  fs.utimesSync(planFile, future2, future2);
+  const duringHalfWrite = await fetchPlan();
+  assert.equal(duringHalfWrite.plan.resource_changes.length, 3);
+
+  // Deleted file must keep serving the last good plan without crashing
+  fs.unlinkSync(planFile);
+  const duringDelete = await fetchPlan();
+  assert.equal(duringDelete.plan.resource_changes.length, 3);
+
+  // Writing a valid plan again picks up the new version
+  fs.writeFileSync(planFile, makePlan(['alpha', 'beta']));
+  const future3 = new Date(Date.now() + 6000);
+  fs.utimesSync(planFile, future3, future3);
+  const recovered = await fetchPlan();
+  assert.equal(recovered.plan.resource_changes.length, 2);
+});
