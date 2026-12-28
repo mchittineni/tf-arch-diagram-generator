@@ -321,7 +321,7 @@ export class DiagramCanvas {
     this.tooltip.style.left = `${e.clientX - rect.left + 15}px`;
     this.tooltip.style.top = `${e.clientY - rect.top + 15}px`;
     this.tooltip.innerHTML = `
-      <div style="font-weight:700; color:${escapeXml(node.icon.categoryColor)}; margin-bottom:2px;">${escapeXml(node.name)}</div>
+      <div style="font-weight:700; color:${escapeXml(node.icon.categoryColor)}; margin-bottom:2px;">${escapeXml(node.displayName || node.name)}</div>
       <div style="color:#94a3b8; font-size:10px; font-family:'JetBrains Mono';">${escapeXml(node.type)}</div>
       <div style="margin-top:4px; font-size:10px;">
         ${escapeXml(node.icon.providerName)} · Action:

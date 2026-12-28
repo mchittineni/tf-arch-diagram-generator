@@ -787,3 +787,102 @@ test('circular and very long module references do not hang or overflow', () => {
   assert.equal(parentOf(parsed, 'aws_subnet.far'), 'aws_vpc.main');
   assert.equal(parentOf(parsed, 'module.loop.aws_subnet.app'), null);
 });
+
+/** Parses existing resources, given as `address: attributes`. */
+function parseExisting(resources) {
+  return parseTerraformPlan({
+    resource_changes: Object.entries(resources).map(([address, values]) => {
+      const [type, name] = address.split('.');
+      return { address, type, name, change: { actions: ['no-op'], before: values, after: values } };
+    })
+  });
+}
+
+const edgesOf = (parsed) => parsed.edges.map(e => `${e.source} -> ${e.target}`);
+
+test('a subnet is placed by the whole name or id of its network', () => {
+  const azure = parseExisting({
+    'azurerm_virtual_network.app': { name: 'vnet-app' },
+    'azurerm_virtual_network.dr': { name: 'vnet-app-dr' },
+    'azurerm_subnet.app': { name: 'snet-1', virtual_network_name: 'VNET-APP' },
+    'azurerm_subnet.dr': { name: 'snet-2', virtual_network_name: 'vnet-app-dr' }
+  });
+  assert.equal(parentOf(azure, 'azurerm_subnet.app'), 'azurerm_virtual_network.app');
+  assert.equal(parentOf(azure, 'azurerm_subnet.dr'), 'azurerm_virtual_network.dr');
+
+  const aws = parseExisting({
+    'aws_vpc.vpc': { id: 'vpc-0aaa1111' },
+    'aws_subnet.own': { vpc_id: 'vpc-0aaa1111' },
+    'aws_subnet.other': { vpc_id: 'vpc-0bbb2222' }
+  });
+  assert.equal(parentOf(aws, 'aws_subnet.own'), 'aws_vpc.vpc');
+  assert.equal(parentOf(aws, 'aws_subnet.other'), null, 'its VPC is not in the plan');
+
+  const gcp = parseExisting({
+    'google_compute_network.main': { name: 'main', id: 'projects/p/global/networks/main' },
+    'google_compute_subnetwork.app': { network: 'https://www.googleapis.com/compute/v1/projects/p/global/networks/main' }
+  });
+  assert.equal(parentOf(gcp, 'google_compute_subnetwork.app'), 'google_compute_network.main');
+});
+
+test('a value that only resembles a resource name is not a connection', () => {
+  const parsed = parseExisting({
+    'aws_instance.web': { tenancy: 'default', availability_zone: 'eu-west-1a' },
+    'aws_security_group.default': { name: 'default', id: 'sg-0aaa1111' },
+    'aws_iam_policy.invoke': {
+      name: 'invoke',
+      policy: '{"Statement":[{"Sid":"lambda","Effect":"Allow","Action":"lambda:InvokeFunction","Resource":"*"}]}'
+    },
+    'aws_iam_role.lambda': { name: 'lambda', id: 'lambda', arn: 'arn:aws:iam::123456789012:role/lambda' }
+  });
+  assert.deepEqual(edgesOf(parsed), []);
+});
+
+test('a name counts in an argument that refers to that type of resource', () => {
+  const parsed = parseExisting({
+    'aws_instance.web': { security_groups: ['default'] },
+    'aws_security_group.default': { name: 'default', id: 'sg-0aaa1111' },
+    'aws_placement_group.default': { name: 'default' },
+    'aws_iam_role_policy.inline': { name: 'inline', role: 'worker' },
+    'aws_iam_role.worker': { name: 'worker', id: 'worker' }
+  });
+  assert.deepEqual(edgesOf(parsed).sort(), [
+    'aws_iam_role_policy.inline -> aws_iam_role.worker',
+    'aws_instance.web -> aws_security_group.default'
+  ]);
+});
+
+test('ARNs are found inside policies and invocation URIs', () => {
+  const orders = 'arn:aws:lambda:eu-west-1:123456789012:function:orders';
+  const parsed = parseExisting({
+    'aws_iam_policy.read': {
+      policy: '{"Statement":[{"Action":"s3:GetObject","Resource":["arn:aws:s3:::logs-archive/2026/*"]}]}'
+    },
+    'aws_s3_bucket.logs': { id: 'logs', arn: 'arn:aws:s3:::logs' },
+    'aws_s3_bucket.archive': { id: 'logs-archive', arn: 'arn:aws:s3:::logs-archive' },
+    'aws_lambda_permission.orders': {
+      source_uri: `arn:aws:apigateway:eu-west-1:lambda:path/2015-03-31/functions/${orders}/invocations`
+    },
+    'aws_lambda_function.orders': { function_name: 'orders', arn: orders },
+    'aws_lambda_function.orders_dlq': { function_name: 'orders-dlq', arn: `${orders}-dlq` }
+  });
+  const edges = edgesOf(parsed);
+  assert.ok(edges.includes('aws_iam_policy.read -> aws_s3_bucket.archive'));
+  assert.ok(!edges.includes('aws_iam_policy.read -> aws_s3_bucket.logs'));
+  assert.ok(edges.includes('aws_lambda_permission.orders -> aws_lambda_function.orders'));
+  assert.ok(!edges.includes('aws_lambda_permission.orders -> aws_lambda_function.orders_dlq'));
+});
+
+test('sample plans connect the EKS secret to its key and the AKS role assignment to its registry', () => {
+  const example = (file) => JSON.parse(readFileSync(new URL(`../examples/${file}`, import.meta.url), 'utf8'));
+  const cases = [
+    [[SAMPLE_PLANS.eksCluster.data, example('aws-eks.plan.json')], 'aws_secretsmanager_secret.db_credentials', 'aws_kms_key.cmk'],
+    [[SAMPLE_PLANS.azureAks.data, example('azure-aks.plan.json')], 'azurerm_role_assignment.acr_pull', 'azurerm_container_registry.platform']
+  ];
+  for (const [plans, source, target] of cases) {
+    for (const plan of plans) {
+      const { edges } = parseTerraformPlan(plan);
+      assert.ok(edges.some((e) => e.source === source && e.target === target), `${source} -> ${target}`);
+    }
+  }
+});
