@@ -302,13 +302,14 @@ function collectConfigurationReferences(configuration) {
   return refs;
 }
 
-/** Groups nodes by provider once so parent resolution is linear, not n × containers. */
+/** Groups nodes by provider once, with a lookup table each, so matching is linear, not n × candidates. */
 function groupByProvider(nodes) {
   const groups = new Map();
   nodes.forEach(n => {
-    if (!groups.has(n.providerId)) groups.set(n.providerId, []);
-    groups.get(n.providerId).push(n);
+    if (!groups.has(n.providerId)) groups.set(n.providerId, { nodes: [] });
+    groups.get(n.providerId).nodes.push(n);
   });
+  groups.forEach(group => { group.index = buildReferenceIndex(group.nodes); });
   return groups;
 }
 
@@ -317,13 +318,12 @@ function groupByProvider(nodes) {
  * resolved (address, self-link, cloud id), then by the configuration reference
  * when the value is only known after apply.
  */
-function findParent(node, ref, candidates) {
-  if (ref) {
-    const match = candidates.find(c => referenceMatches(ref, c));
-    if (match) return match;
-  }
+function findParent(node, ref, container) {
+  if (!container) return null;
+  const [match] = findReferenced(container.index, ref);
+  if (match) return match;
   if (node.configReferences) {
-    return candidates.find(c => node.configReferences.has(stripIndexes(c.address))) || null;
+    return container.nodes.find(c => node.configReferences.has(stripIndexes(c.address))) || null;
   }
   return null;
 }
@@ -334,40 +334,102 @@ function stringifyRef(value) {
   return null;
 }
 
-/**
- * Matches a reference value (which in a plan is often an unresolved address,
- * a self-link, or an Azure resource id) against a candidate container node.
- */
-function referenceMatches(ref, candidate) {
-  if (!ref) return false;
-  const value = String(ref);
-  const haystack = value.toLowerCase();
-  // Real plans hold cloud ids (`subnet-0f9e…`, ARM paths, self-links) rather
-  // than Terraform addresses, so the container's own id is a candidate too.
-  const candidates = [
-    candidate.address, candidate.name,
-    candidate.after?.id, candidate.before?.id,
-    candidate.after?.name, candidate.before?.name,
-    candidate.after?.arn, candidate.before?.arn
-  ]
-    .filter(v => typeof v === 'string' || typeof v === 'number')
-    .map(String)
-    .filter(v => v.length >= 3); // never let a stray "a" match everything
+/** Ids that say what they point at: ARNs, paths, self-links and `vpc-0bbb2222`, unlike an id that is just a name. */
+const UNIQUE_ID = /[:/]|-[0-9a-f]{8,}$/;
 
-  return candidates.some(c => {
-    const needle = c.toLowerCase();
-    // Terraform ids and self-links are path-like; compare the last segment too.
-    const lastSegment = haystack.split('/').pop();
-    return haystack.includes(needle) || needle.includes(haystack) || lastSegment === needle;
+/**
+ * Lookup tables from the values that identify a resource to the resources that
+ * have them. `ids` holds values that are unmistakable wherever they appear;
+ * `names` holds the rest, which another resource or setting can share.
+ */
+function buildReferenceIndex(nodes) {
+  const index = { ids: new Map(), names: new Map() };
+  const add = (map, value, node) => {
+    const key = value.toLowerCase();
+    if (!key) return; // the last segment of an id that ends in `/`
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(node);
+  };
+
+  nodes.forEach(node => {
+    add(index.ids, node.address, node);
+    [node.after, node.before].forEach(values => {
+      [values?.id, values?.arn, values?.self_link].map(stringifyRef).filter(Boolean)
+        .forEach(id => {
+          add(UNIQUE_ID.test(id) ? index.ids : index.names, id, node);
+          // Self-links and ARM ids are path-like and end in the resource's name.
+          if (id.includes('/') && !id.startsWith('arn:')) add(index.names, id.split('/').pop(), node);
+        });
+      const name = stringifyRef(values?.name);
+      if (name) add(index.names, name, node);
+    });
   });
+  return index;
+}
+
+/**
+ * The resources a value refers to. Only whole values count: `vnet-app` is not a
+ * reference to `vnet-app-dr`. `acceptsName` decides whether a resource that
+ * only shares its name with the value is meant.
+ */
+function findReferenced(index, ref, acceptsName = () => true) {
+  if (!ref) return [];
+  const value = String(ref).toLowerCase();
+  const byId = index.ids.get(value);
+  if (byId) return [...byId];
+  if (value.includes('arn:')) return findByArn(index, value);
+
+  const named = index.names.get(value) || index.names.get(value.split('/').pop());
+  return named ? [...named].filter(acceptsName) : [];
+}
+
+/** Most parts an ARN can have after the resource's own ARN, as in `arn:aws:s3:::logs/2026/*`. */
+const MAX_ARN_SUFFIX_PARTS = 16;
+
+/**
+ * ARNs also appear inside longer values, such as a policy document or an
+ * invocation URI, and can go on after the resource (`<bucket arn>/*`).
+ */
+function findByArn(index, value) {
+  const found = new Set();
+  value.split(/(?=arn:)/).forEach(part => {
+    let arn = part.slice(0, 2048).split(/[\s"'\\,]/, 1)[0];
+    for (let i = 0; i <= MAX_ARN_SUFFIX_PARTS && arn; i++) {
+      const nodes = index.ids.get(arn);
+      if (nodes) {
+        nodes.forEach(n => found.add(n));
+        return;
+      }
+      arn = arn.slice(0, Math.max(arn.lastIndexOf('/'), arn.lastIndexOf(':'), 0));
+    }
+  });
+  return [...found];
+}
+
+/** Words of an argument name that say how it refers to a resource, not to which kind. */
+const REFERENCE_WORDS = new Set(['id', 'identifier', 'name', 'arn', 'self', 'link']);
+
+/**
+ * Whether an argument refers to resources of a type: `security_groups` and
+ * `vpc_security_group_ids` do for `aws_security_group`, `tenancy` does not.
+ */
+function argumentNamesType(argument, type) {
+  const words = text => text.toLowerCase().split(/[^a-z]+/).filter(Boolean)
+    .map(word => word.replace(/ies$/, 'y').replace(/s$/, ''));
+  const wanted = words(argument).filter(word => !REFERENCE_WORDS.has(word));
+  if (wanted.length === 0) return false;
+
+  const argumentText = ` ${wanted.join(' ')}`;
+  const typeText = ` ${words(type).slice(1).join(' ')}`; // without the provider prefix
+  return argumentText.endsWith(typeText) || typeText.endsWith(argumentText);
 }
 
 function resolveSubnetParents(subnetNodes, networkNodes, configReferences) {
   const networksByProvider = groupByProvider(networkNodes);
 
   subnetNodes.forEach(subnet => {
-    const networks = networksByProvider.get(subnet.providerId) || [];
-    const parent = findSubnetNetwork(subnet, networks, configReferences);
+    const networks = networksByProvider.get(subnet.providerId);
+    const parent = networks && findSubnetNetwork(subnet, networks, configReferences);
     if (parent) subnet.parentNetworkId = parent.id;
   });
 }
@@ -376,10 +438,10 @@ function resolveSubnetParents(subnetNodes, networkNodes, configReferences) {
  * The network a subnet belongs to, or null when it names one that is not in the
  * plan. Only a subnet that names no network at all falls back to the first one.
  */
-function findSubnetNetwork(subnet, networks, configReferences) {
+function findSubnetNetwork(subnet, { nodes: networks, index }, configReferences) {
   const { networkRefKeys } = subnet.provider.hierarchy;
   const ref = readFirstAttr([subnet.after, subnet.before], networkRefKeys);
-  const byValue = ref && networks.find(n => referenceMatches(ref, n));
+  const [byValue] = findReferenced(index, ref);
   if (byValue) return byValue;
 
   let namesNetwork = Boolean(ref);
@@ -427,8 +489,8 @@ function resolveResourceParents(otherNodes, subnetNodes, networkNodes) {
   otherNodes.forEach(node => {
     const { hierarchy } = node.provider;
     const values = [node.after, node.before];
-    const sameProviderSubnets = subnetsByProvider.get(node.providerId) || [];
-    const sameProviderNetworks = networksByProvider.get(node.providerId) || [];
+    const sameProviderSubnets = subnetsByProvider.get(node.providerId);
+    const sameProviderNetworks = networksByProvider.get(node.providerId);
 
     const subnet = findParent(node, readFirstAttr(values, hierarchy.subnetRefKeys), sameProviderSubnets);
     if (subnet) {
@@ -523,8 +585,7 @@ function inferReferenceEdges(nodes, addEdge) {
     }
 
     // 2. Resolved attribute references in values (after / before)
-    const sameProviderCandidates = byProvider.get(source.providerId) || [];
-    findAttributeMatches(source, sameProviderCandidates, (target, attrKey) => {
+    findAttributeMatches(source, byProvider.get(source.providerId).index, (target, attrKey) => {
       if (!target || target.id === source.id) return;
       if (target.id === source.parentSubnetId || target.id === source.parentNetworkId) return;
       if (source.id === target.parentSubnetId || source.id === target.parentNetworkId) return;
@@ -539,21 +600,18 @@ function inferReferenceEdges(nodes, addEdge) {
   });
 }
 
-function findAttributeMatches(source, candidates, onMatch) {
+function findAttributeMatches(source, index, onMatch) {
   const values = [source.after, source.before];
   const seenTargets = new Set();
 
   const scan = (val, keyPath = '', depth = 0) => {
     if (!val || depth > 16) return;
     if (typeof val === 'string' || typeof val === 'number') {
-      const str = String(val);
-      if (str.length < 3) return;
+      const candidates = findReferenced(index, val, c => argumentNamesType(keyPath, c.type));
       for (const candidate of candidates) {
         if (candidate.id === source.id || seenTargets.has(candidate.id)) continue;
-        if (referenceMatches(str, candidate)) {
-          seenTargets.add(candidate.id);
-          onMatch(candidate, keyPath);
-        }
+        seenTargets.add(candidate.id);
+        onMatch(candidate, keyPath);
       }
       return;
     }
