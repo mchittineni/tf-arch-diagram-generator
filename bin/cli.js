@@ -115,6 +115,7 @@ Usage
 
 Options
   render   -o, --out <file>     Output path (default: architecture.svg)
+                               Use --out - for SVG on stdout and status on stderr
            -t, --title <text>   Diagram title (default: derived from the file name)
   serve    -p, --port <number>  Port (default: 5173; 0 picks a free port)
                --host <host>    Bind address (default: 127.0.0.1 — anything else exposes the plan)
@@ -174,7 +175,7 @@ function parseArgs(argv) {
         return inline;
       }
       const next = argv[i + 1];
-      // `-` (stdin) and negative numbers are values, so the real validator can reject them.
+      // A lone `-` and negative numbers are values, not flags.
       if (next === undefined || (next.startsWith('-') && next !== '-' && !/^-\d/.test(next))) {
         throw new Error(`Option ${arg} requires a value`);
       }
@@ -293,7 +294,6 @@ function commandRender(positionals, options) {
   const [planPath] = positionals;
   if (!planPath) throw new Error('render requires a plan file: tf-arch render plan.json');
 
-  const outPath = path.resolve(process.cwd(), options.out || 'architecture.svg');
   const title = options.title
     || (planPath === STDIN || path.basename(planPath) === 'plan.json'
       ? 'Terraform Architecture'
@@ -301,23 +301,34 @@ function commandRender(positionals, options) {
   const { parsed, svg } = buildDiagram(readPlan(planPath), title);
   reportPlanCaveats(parsed, planPath);
 
+  const toStdout = options.out === '-';
+  const status = toStdout ? console.error : console.log;
+  if (toStdout) {
+    process.stdout.write(svg);
+    status('Wrote SVG to stdout');
+  } else {
+    const outPath = writeSvgFile(options.out || 'architecture.svg', svg);
+    status(`Wrote ${outPath}`);
+  }
+  const clouds = parsed.providers.map(p => p.shortName).join(', ') || 'none detected';
+  status(`  ${parsed.nodes.length} resources · clouds: ${clouds}`);
+  status(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  -${parsed.stats.delete} destroy`);
+}
+
+function writeSvgFile(shown, svg) {
+  const outPath = path.resolve(process.cwd(), shown);
   // Write first and classify the failure afterwards: probing the path before
   // writing would race with anything replacing it in between.
   try {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, svg, 'utf8');
+    return outPath;
   } catch (err) {
-    const shown = options.out || 'architecture.svg';
     if (err.code === 'EISDIR') throw new Error(`--out ${shown} is a directory; give the SVG a file name`);
     if (err.code === 'ENOTDIR' || err.code === 'EEXIST') throw new Error(`--out ${shown}: a path component is not a directory`);
     if (err.code === 'EACCES' || err.code === 'EPERM') throw new Error(`--out ${shown}: permission denied`);
     throw new Error(`Could not write ${shown} (${err.code || err.message})`);
   }
-
-  const clouds = parsed.providers.map(p => p.shortName).join(', ') || 'none detected';
-  console.log(`Wrote ${outPath}`);
-  console.log(`  ${parsed.nodes.length} resources · clouds: ${clouds}`);
-  console.log(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  -${parsed.stats.delete} destroy`);
 }
 
 function commandInspect(positionals, options) {
