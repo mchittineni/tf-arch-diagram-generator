@@ -17,6 +17,7 @@ test('tf-arch --help lists the commands', () => {
   for (const command of ['serve', 'render', 'inspect']) {
     assert.match(out, new RegExp(`tf-arch ${command}`));
   }
+  assert.match(out, /--out - .*stdout/);
 });
 
 test('tf-arch --version prints the package version', () => {
@@ -148,8 +149,8 @@ const withTempDir = (fn) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-arch-'));
   try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 };
-const runFull = (args, input) => {
-  const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', input });
+const runFull = (args, input, cwd) => {
+  const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', input, cwd });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 };
 
@@ -193,6 +194,25 @@ test('a plan can be piped in on stdin', () => {
     assert.equal(code, 0);
     assert.match(stdout, /Wrote/);
     assert.ok(fs.readFileSync(out, 'utf8').includes('<title>Terraform Architecture</title>') || fs.readFileSync(out, 'utf8').includes('Terraform Architecture'));
+  });
+});
+
+test('render --out - writes only the SVG to stdout and reports progress on stderr', () => {
+  withTempDir((dir) => {
+    const plan = fs.readFileSync(examplePlan, 'utf8');
+    const file = runFull(['render', '-', '--out', 'diagram.svg'], plan, dir);
+    assert.equal(file.code, 0);
+    assert.match(file.stdout, /Wrote .*diagram\.svg/);
+    assert.match(file.stdout, /resources · clouds:/);
+    assert.doesNotMatch(file.stderr, /Wrote|resources · clouds:/);
+
+    const piped = runFull(['render', '-', '--out', '-'], plan, dir);
+    assert.equal(piped.code, 0);
+    assert.equal(fs.existsSync(path.join(dir, '-')), false);
+    assert.equal(piped.stdout, fs.readFileSync(path.join(dir, 'diagram.svg'), 'utf8'));
+    assert.match(piped.stderr, /Wrote .*stdout/);
+    assert.match(piped.stderr, /resources · clouds:/);
+    assert.match(piped.stderr, /create .*update .*destroy/);
   });
 });
 
