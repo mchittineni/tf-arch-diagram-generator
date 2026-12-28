@@ -102,6 +102,42 @@ test('switching template re-renders the diagram for another cloud', async () => 
   assert.match(nodeText, /kubernetes|Kubernetes/, 'Azure resources should now be on the canvas');
 });
 
+test('switching plans clears the selected resource and closes the inspector', async () => {
+  const { app, document, window } = await mountApp();
+  document.querySelector('.resource-tree-item').click();
+  assert.ok(app.inspector.currentNode);
+
+  const select = document.getElementById('template-select');
+  select.value = 'azureAks';
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+  assert.equal(app.diagramCanvas.selectedNodeId, null);
+  assert.equal(app.inspector.currentNode, null);
+  assert.ok(document.querySelector('#inspector-container').classList.contains('hidden'));
+  assert.equal(document.querySelectorAll('.diagram-node.dim').length, 0);
+});
+
+test('a new plan starts with the same unfiltered view as the rebuilt sidebar', async () => {
+  const { app, document, window } = await mountApp();
+  app.diagramCanvas.setFilterProvider('aws');
+  document.querySelector('.category-filter-item:not(.active)').click();
+  document.querySelector('.action-filter-btn[data-action="delete"]').click();
+  const search = document.getElementById('sidebar-search-input');
+  search.value = 'not-in-any-plan';
+  search.dispatchEvent(new window.Event('input'));
+  assert.ok(document.querySelector('.diagram-node[opacity="0.2"]'));
+
+  const select = document.getElementById('template-select');
+  select.value = 'azureAks';
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+  assert.equal(app.diagramCanvas.filterProvider, 'all');
+  assert.equal(app.diagramCanvas.filterCategory, 'all');
+  assert.equal(app.diagramCanvas.filterAction, 'all');
+  assert.equal(app.diagramCanvas.searchTerm, '');
+  assert.equal(document.querySelectorAll('.diagram-node[opacity="0.2"]').length, 0);
+});
+
 test('a plan served by the CLI is loaded instead of the demo template', async () => {
   const plan = {
     resource_changes: [{

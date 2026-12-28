@@ -102,10 +102,10 @@ export function parseTerraformPlan(planData) {
   // from the configuration's expression references instead.
   const configReferences = collectConfigurationReferences(json.configuration);
   allNodes.forEach(node => {
-    node.configReferences = configReferences.get(stripIndexes(node.address)) || null;
+    node.configReferences = configReferences.get(stripIndexes(node.address))?.targets || null;
   });
 
-  resolveSubnetParents(subnetNodes, networkNodes);
+  resolveSubnetParents(subnetNodes, networkNodes, configReferences);
   resolveResourceParents(otherNodes, subnetNodes, networkNodes);
 
   const nodes = [...networkNodes, ...subnetNodes, ...otherNodes];
@@ -215,45 +215,100 @@ function referenceBase(reference) {
   return parts.slice(0, keep).join('.');
 }
 
+/** Calls `onReference` for every reference in an expression, nested blocks included. */
+function visitReferences(value, onReference, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 32) return;
+  if (Array.isArray(value)) {
+    value.forEach(v => visitReferences(v, onReference, depth + 1));
+    return;
+  }
+  if (Array.isArray(value.references)) {
+    value.references.forEach(r => { if (typeof r === 'string') onReference(r); });
+  }
+  Object.values(value).forEach(v => visitReferences(v, onReference, depth + 1));
+}
+
+/** The value of an own key: names come from the plan, so `constructor` must not hit the prototype. */
+function ownValue(object, key) {
+  return object && Object.hasOwn(object, key) ? object[key] : undefined;
+}
+
 /**
- * Maps every configured resource address to the set of resource addresses its
- * expressions reference, walking nested blocks and child modules (whose
- * references are module-relative, so they are prefixed with the module path).
+ * Follows an expression to the resources it refers to. `var.x` leads to what the
+ * calling module passes in and `module.m.x` to that module's output, so a
+ * reference is found across any number of modules. References are relative to
+ * the module they are written in; the returned addresses are absolute.
+ *
+ * Terraform leaves locals and `each` out of the plan. A trail that reaches one
+ * stops there, and `opaqueModules` records the module it stopped in.
+ */
+function resolveReferences(expression, scope) {
+  const targets = new Set();
+  const opaqueModules = new Set();
+  const seen = new Set();
+  const pending = [{ expression, scope }];
+
+  // A work list, not recursion: a plan can chain more modules than the stack holds.
+  while (pending.length > 0) {
+    const current = pending.pop();
+    const { prefix, call, parent, children } = current.scope;
+
+    visitReferences(current.expression, (reference) => {
+      const [head, name, output] = stripIndexes(reference).split('.');
+      const key = `${prefix}|${head}.${name}.${head === 'module' ? output : ''}`;
+
+      if (head === 'var') {
+        if (!parent || seen.has(key)) return;
+        seen.add(key);
+        pending.push({ expression: ownValue(call.expressions, name), scope: parent });
+      } else if (head === 'module') {
+        // Terraform lists `module.m` next to `module.m.x`; only the latter says which output.
+        const child = children.get(name);
+        if (!child || !output || seen.has(key)) return;
+        seen.add(key);
+        pending.push({ expression: ownValue(child.module.outputs, output)?.expression, scope: child });
+      } else if (head === 'local' || head === 'each') {
+        opaqueModules.add(prefix);
+      } else {
+        const base = referenceBase(reference);
+        if (base) targets.add(prefix ? `${prefix}.${base}` : base);
+      }
+    });
+  }
+
+  return { targets, opaqueModules };
+}
+
+/**
+ * Maps every configured resource address to the resources its expressions refer
+ * to (`targets`), and keeps what is needed to do the same for one attribute.
  */
 function collectConfigurationReferences(configuration) {
   const refs = new Map();
   if (!configuration || typeof configuration !== 'object') return refs;
 
-  const visitExpressions = (value, onReference, depth = 0) => {
-    if (!value || typeof value !== 'object' || depth > 32) return;
-    if (Array.isArray(value)) {
-      value.forEach(v => visitExpressions(v, onReference, depth + 1));
-      return;
-    }
-    if (Array.isArray(value.references)) {
-      value.references.forEach(r => { if (typeof r === 'string') onReference(r); });
-    }
-    Object.values(value).forEach(v => visitExpressions(v, onReference, depth + 1));
-  };
-
-  const visitModule = (module, prefix) => {
-    if (!module || typeof module !== 'object') return;
+  const visitModule = (module, prefix, call, parent) => {
+    if (!module || typeof module !== 'object') return null;
+    const scope = { prefix, module, call, parent, children: new Map() };
+    Object.entries(module.module_calls || {}).forEach(([name, childCall]) => {
+      const childPrefix = prefix ? `${prefix}.module.${name}` : `module.${name}`;
+      const child = visitModule(childCall?.module, childPrefix, childCall, scope);
+      if (child) scope.children.set(name, child);
+    });
     (module.resources || []).forEach(resource => {
       if (!resource || typeof resource !== 'object' || typeof resource.address !== 'string') return;
       const address = prefix ? `${prefix}.${resource.address}` : resource.address;
-      const targets = new Set();
-      visitExpressions(resource.expressions, (reference) => {
-        const base = referenceBase(reference);
-        if (base) targets.add(prefix ? `${prefix}.${base}` : base);
-      });
-      if (targets.size > 0) refs.set(address, targets);
+      refs.set(address, { expressions: resource.expressions, scope, targets: null });
     });
-    Object.entries(module.module_calls || {}).forEach(([name, call]) => {
-      visitModule(call?.module, prefix ? `${prefix}.module.${name}` : `module.${name}`);
-    });
+    return scope;
   };
 
-  visitModule(configuration.root_module, '');
+  visitModule(configuration.root_module, '', null, null);
+  // Only now are all modules known, so outputs of later siblings resolve too.
+  refs.forEach(entry => {
+    const { targets } = resolveReferences(entry.expressions, entry.scope);
+    if (targets.size > 0) entry.targets = targets;
+  });
   return refs;
 }
 
@@ -317,19 +372,62 @@ function referenceMatches(ref, candidate) {
   });
 }
 
-function resolveSubnetParents(subnetNodes, networkNodes) {
+function resolveSubnetParents(subnetNodes, networkNodes, configReferences) {
   const networksByProvider = groupByProvider(networkNodes);
 
   subnetNodes.forEach(subnet => {
-    const sameProviderNetworks = networksByProvider.get(subnet.providerId) || [];
-    const ref = readFirstAttr([subnet.after, subnet.before], subnet.provider.hierarchy.networkRefKeys);
-
-    const match = findParent(subnet, ref, sameProviderNetworks);
-    if (match) subnet.parentNetworkId = match.id;
-    if (!subnet.parentNetworkId && sameProviderNetworks.length > 0) {
-      subnet.parentNetworkId = sameProviderNetworks[0].id;
-    }
+    const networks = networksByProvider.get(subnet.providerId) || [];
+    const parent = findSubnetNetwork(subnet, networks, configReferences);
+    if (parent) subnet.parentNetworkId = parent.id;
   });
+}
+
+/**
+ * The network a subnet belongs to, or null when it names one that is not in the
+ * plan. Only a subnet that names no network at all falls back to the first one.
+ */
+function findSubnetNetwork(subnet, networks, configReferences) {
+  const { networkRefKeys } = subnet.provider.hierarchy;
+  const ref = readFirstAttr([subnet.after, subnet.before], networkRefKeys);
+  const byValue = ref && networks.find(n => referenceMatches(ref, n));
+  if (byValue) return byValue;
+
+  let namesNetwork = Boolean(ref);
+  const opaqueModules = new Set();
+  // A subnet can name its network through another resource, for example
+  // `aws_vpc_ipv4_cidr_block_association.extra.vpc_id`, so follow those too.
+  const addresses = new Set([stripIndexes(subnet.address)]);
+  for (const address of addresses) {
+    const entry = configReferences.get(address);
+    if (!entry) continue;
+    const expressions = networkRefKeys.map(key => ownValue(entry.expressions, key));
+    visitReferences(expressions, () => { namesNetwork = true; });
+    const { targets, opaqueModules: opaque } = resolveReferences(expressions, entry.scope);
+
+    const match = pickInstance(networks.filter(n => targets.has(stripIndexes(n.address))), subnet);
+    if (match) return match;
+    targets.forEach(target => addresses.add(target));
+    opaque.forEach(module => opaqueModules.add(module));
+  }
+
+  if (ref || (namesNetwork && opaqueModules.size === 0)) return null;
+
+  // Another argument can still tell, such as a range cut from the network's own.
+  const hinted = pickInstance(
+    networks.filter(n => subnet.configReferences?.has(stripIndexes(n.address))), subnet);
+  if (hinted) return hinted;
+  if (!namesNetwork) return networks[0] || null;
+
+  // The name went through a local, which the plan does not show. That module's
+  // own network is the only sensible reading, provided there is just one.
+  const local = networks.filter(n => opaqueModules.has(stripIndexes(n.module)));
+  const isSingle = new Set(local.map(n => stripIndexes(n.address))).size === 1;
+  return isSingle ? pickInstance(local, subnet) : null;
+}
+
+/** Of several instances of one network, prefers the one in the subnet's own module instance. */
+function pickInstance(networks, subnet) {
+  return networks.find(n => n.module === subnet.module) || networks[0] || null;
 }
 
 function resolveResourceParents(otherNodes, subnetNodes, networkNodes) {

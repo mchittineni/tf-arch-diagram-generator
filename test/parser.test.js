@@ -487,3 +487,268 @@ test('subnet group titles reflect zone, region fallback, or missing zone', () =>
   const synthTitles = synthLayout.containers.filter(c => c.type === 'zone').map(c => c.title);
   assert.deepEqual(synthTitles, ['Region: eu-west-1']);
 });
+
+test('exported SVG legend wraps to stay within narrow diagrams and shows only present entries', () => {
+  const layout = {
+    bounds: { width: 420, height: 300 },
+    containers: [],
+    nodes: [
+      {
+        id: 'aws_lb.web',
+        name: 'web',
+        type: 'aws_lb',
+        action: 'create',
+        x: 40,
+        y: 60,
+        width: 170,
+        height: 76,
+        icon: { svg: '<svg viewBox="0 0 64 64"></svg>', name: 'ALB', categoryColor: '#38bdf8' }
+      },
+      {
+        id: 'aws_instance.app',
+        name: 'app',
+        type: 'aws_instance',
+        action: 'update',
+        x: 220,
+        y: 60,
+        width: 170,
+        height: 76,
+        icon: { svg: '<svg viewBox="0 0 64 64"></svg>', name: 'EC2', categoryColor: '#f59e0b' }
+      }
+    ],
+    edges: [
+      { id: 'e1', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Forward', type: 'traffic', srcPos: { x: 210, y: 98 }, tgtPos: { x: 220, y: 98 } },
+      { id: 'e2', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Secured By', type: 'security', srcPos: { x: 210, y: 108 }, tgtPos: { x: 220, y: 108 } },
+      { id: 'e3', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Route', type: 'dependency', srcPos: { x: 210, y: 118 }, tgtPos: { x: 220, y: 118 } },
+      { id: 'e4', source: 'aws_lb.web', target: 'aws_instance.app', label: 'VPC Peering', type: 'peering', srcPos: { x: 210, y: 128 }, tgtPos: { x: 220, y: 128 } },
+      { id: 'e5', source: 'aws_lb.web', target: 'aws_instance.app', label: 'Data', type: 'solid', srcPos: { x: 210, y: 138 }, tgtPos: { x: 220, y: 138 } }
+    ]
+  };
+
+  const svg = renderStandaloneSvg(layout, { title: 'Narrow VPC' });
+  const widthMatch = svg.match(/<svg[^>]*width="(\d+)"/);
+  assert.ok(widthMatch, 'SVG should declare width');
+  const svgWidth = Number(widthMatch[1]);
+
+  const legendMatch = svg.match(/<g class="legend">([\s\S]*?)<\/g>/);
+  assert.ok(legendMatch, 'SVG should include legend group');
+  const legendMarkup = legendMatch[1];
+
+  // Present actions & link types appear; absent actions do not
+  assert.match(legendMarkup, /Create \(\+\)/);
+  assert.match(legendMarkup, /Modify \(~\)/);
+  assert.doesNotMatch(legendMarkup, /Destroy \(-\)/);
+  assert.doesNotMatch(legendMarkup, /Unchanged/);
+
+  assert.match(legendMarkup, /Traffic Flow/);
+  assert.match(legendMarkup, /Security\/Access/);
+  assert.match(legendMarkup, /Dependency/);
+  assert.match(legendMarkup, /Peering/);
+  assert.match(legendMarkup, /Reference/);
+
+  // Every legend text item must fit inside the SVG width (with estimated text width)
+  const textMatches = [...legendMarkup.matchAll(/<text x="(\d+(?:\.\d+)?)" y="(\d+(?:\.\d+)?)"[^>]*>([^<]+)<\/text>/g)];
+  assert.ok(textMatches.length >= 7, 'should render all present legend labels');
+  const distinctYs = new Set(textMatches.map(m => m[2]));
+  assert.ok(distinctYs.size >= 2, 'narrow diagram legend should wrap onto multiple rows');
+  for (const [, xStr, , label] of textMatches) {
+    const x = Number(xStr);
+    const estRight = x + label.length * 6.2;
+    assert.ok(estRight <= svgWidth, `legend label "${label}" extends past SVG width (${estRight} > ${svgWidth})`);
+  }
+
+  // Traffic edges render in blue matching the Traffic Flow legend entry
+  const trafficEdgeMatch = svg.match(/<g class="diagram-edge edge-traffic[\s\S]*?<path class="edge-path"[^>]*stroke="([^"]+)"/);
+  assert.ok(trafficEdgeMatch, 'should render traffic edge');
+  assert.match(trafficEdgeMatch[1], /rgba\(56,\s*189,\s*248,/);
+
+  // Legend link entries match edge colors and dash styles
+  assert.match(legendMarkup, /stroke="#38bdf8"[^>]*\/>\s*<text[^>]*>Traffic Flow/);
+  assert.match(legendMarkup, /stroke="#f59e0b"[^>]*stroke-dasharray="5 3"[^>]*\/>\s*<text[^>]*>Security\/Access/);
+  assert.match(legendMarkup, /stroke="#818cf8"[^>]*stroke-dasharray="6 4"[^>]*\/>\s*<text[^>]*>Dependency/);
+  assert.match(legendMarkup, /stroke="#c084fc"[^>]*\/>\s*<text[^>]*>Peering/);
+  assert.match(legendMarkup, /stroke="#94a3b8"[^>]*\/>\s*<text[^>]*>Reference/);
+});
+
+/** One planned resource; `unknown` lists the arguments only known after apply. */
+function planned(address, { after = {}, unknown = [] } = {}) {
+  const parts = address.replace(/\[[^\]]*\]/g, '').split('.');
+  const module = address.match(/^((?:module\.\w+(?:\[[^\]]*\])?\.)+)/)?.[1].slice(0, -1);
+  return {
+    address,
+    ...(module ? { module_address: module } : {}),
+    type: parts.at(-2),
+    name: parts.at(-1),
+    provider_name: 'registry.terraform.io/hashicorp/aws',
+    change: {
+      actions: ['create'], before: null, after,
+      after_unknown: Object.fromEntries(['id', ...unknown].map(key => [key, true]))
+    }
+  };
+}
+
+/** One configured resource, with the references of each argument. */
+function configured(address, references = {}) {
+  return {
+    address,
+    expressions: Object.fromEntries(
+      Object.entries(references).map(([key, refs]) => [key, { references: refs }]))
+  };
+}
+
+const parentOf = (parsed, id) => parsed.nodes.find(n => n.id === id).parentNetworkId;
+
+test('references are followed from one module into another', () => {
+  const parsed = parseTerraformPlan({
+    resource_changes: [
+      planned('aws_vpc.legacy'),
+      planned('module.subnets.aws_subnet.app', { unknown: ['vpc_id'] }),
+      planned('module.subnets.module.sg.aws_security_group.app', { unknown: ['vpc_id'] }),
+      planned('module.vpc.aws_vpc.this'),
+      planned('module.storage.aws_s3_bucket.data', { unknown: ['kms_key_id'] }),
+      planned('aws_kms_key.main')
+    ],
+    configuration: {
+      root_module: {
+        resources: [configured('aws_vpc.legacy'), configured('aws_kms_key.main')],
+        module_calls: {
+          // Listed before the module whose output it uses.
+          subnets: {
+            expressions: { vpc_id: { references: ['module.vpc.vpc_id', 'module.vpc'] } },
+            module: {
+              resources: [configured('aws_subnet.app', { vpc_id: ['var.vpc_id'] })],
+              module_calls: {
+                sg: {
+                  expressions: { network: { references: ['var.vpc_id'] } },
+                  module: { resources: [configured('aws_security_group.app', { vpc_id: ['var.network'] })] }
+                }
+              }
+            }
+          },
+          vpc: {
+            module: {
+              outputs: { vpc_id: { expression: { references: ['aws_vpc.this.id', 'aws_vpc.this'] } } },
+              resources: [configured('aws_vpc.this')]
+            }
+          },
+          storage: {
+            expressions: { key: { references: ['aws_kms_key.main.arn', 'aws_kms_key.main'] } },
+            module: { resources: [configured('aws_s3_bucket.data', { kms_key_id: ['var.key'] })] }
+          }
+        }
+      }
+    }
+  });
+  assert.equal(parentOf(parsed, 'module.subnets.aws_subnet.app'), 'module.vpc.aws_vpc.this');
+  assert.equal(parentOf(parsed, 'module.subnets.module.sg.aws_security_group.app'), 'module.vpc.aws_vpc.this');
+  assert.ok(parsed.edges.some(e =>
+    [e.source, e.target].sort().join() === 'aws_kms_key.main,module.storage.aws_s3_bucket.data'),
+  'a reference passed into a module is drawn as a connection');
+});
+
+test('a subnet that names a VPC outside the plan is not put in another one', () => {
+  const plan = {
+    resource_changes: [
+      planned('aws_vpc.new'),
+      planned('aws_subnet.existing', { after: { vpc_id: 'vpc-0existing99' } }),
+      planned('aws_subnet.looked_up', { unknown: ['vpc_id'] }),
+      planned('aws_subnet.unspecified'),
+      planned('aws_instance.web', { unknown: ['subnet_id'] })
+    ],
+    configuration: {
+      root_module: {
+        resources: [
+          configured('aws_subnet.looked_up', { vpc_id: ['data.aws_vpc.shared.id', 'data.aws_vpc.shared'] }),
+          configured('aws_instance.web', { subnet_id: ['aws_subnet.existing.id', 'aws_subnet.existing'] })
+        ]
+      }
+    }
+  };
+  const parsed = parseTerraformPlan(plan);
+  assert.equal(parentOf(parsed, 'aws_subnet.existing'), null);
+  assert.equal(parentOf(parsed, 'aws_subnet.looked_up'), null);
+  assert.equal(parentOf(parsed, 'aws_subnet.unspecified'), 'aws_vpc.new', 'no reference at all keeps the fallback');
+
+  // Outside any VPC still means on the canvas.
+  const layout = computeArchitectureLayout(parsed);
+  for (const id of ['aws_subnet.existing', 'aws_subnet.looked_up', 'aws_instance.web']) {
+    const node = layout.nodes.find(n => n.id === id);
+    assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y), `${id} must be drawn`);
+  }
+});
+
+test('a VPC named through a local or another resource is still found', () => {
+  // The shape of terraform-aws-modules/vpc: `vpc_id = local.vpc_id`, and locals are not in the plan.
+  const network = {
+    resources: [
+      configured('aws_vpc.this'),
+      configured('aws_subnet.private', { vpc_id: ['local.vpc_id'] })
+    ]
+  };
+  const parsed = parseTerraformPlan({
+    resource_changes: [
+      planned('aws_vpc.a'),
+      planned('aws_vpc.b'),
+      planned('aws_vpc_ipv4_cidr_block_association.extra', { unknown: ['vpc_id'] }),
+      planned('aws_subnet.extra', { unknown: ['vpc_id'] }),
+      planned('aws_subnet.ambiguous', { unknown: ['vpc_id'] }),
+      planned('aws_subnet.hinted', { unknown: ['vpc_id'] }),
+      planned('module.net["blue"].aws_vpc.this'),
+      planned('module.net["green"].aws_vpc.this'),
+      planned('module.net["green"].aws_subnet.private', { unknown: ['vpc_id'] })
+    ],
+    configuration: {
+      root_module: {
+        resources: [
+          configured('aws_vpc_ipv4_cidr_block_association.extra', { vpc_id: ['aws_vpc.b.id', 'aws_vpc.b'] }),
+          configured('aws_subnet.extra', {
+            vpc_id: ['aws_vpc_ipv4_cidr_block_association.extra.vpc_id', 'aws_vpc_ipv4_cidr_block_association.extra']
+          }),
+          configured('aws_subnet.ambiguous', { vpc_id: ['local.vpc_id'] }),
+          configured('aws_subnet.hinted', {
+            vpc_id: ['local.vpc_id'], cidr_block: ['aws_vpc.b.cidr_block', 'aws_vpc.b']
+          })
+        ],
+        module_calls: { net: { module: network } }
+      }
+    }
+  });
+  assert.equal(parentOf(parsed, 'aws_subnet.extra'), 'aws_vpc.b');
+  assert.equal(parentOf(parsed, 'aws_subnet.hinted'), 'aws_vpc.b');
+  assert.equal(parentOf(parsed, 'aws_subnet.ambiguous'), null, 'two VPCs to choose from: do not guess');
+  assert.equal(parentOf(parsed, 'module.net["green"].aws_subnet.private'), 'module.net["green"].aws_vpc.this');
+});
+
+test('circular and very long module references do not hang or overflow', () => {
+  const module_calls = {
+    loop: {
+      expressions: { x: { references: ['module.loop.x'] } },
+      module: {
+        outputs: { x: { expression: { references: ['var.x', 'var.constructor'] } } },
+        resources: [configured('aws_subnet.app', { vpc_id: ['var.x', 'module.missing.id', 'var.missing'] })]
+      }
+    }
+  };
+  const depth = 20000;
+  for (let i = 0; i < depth; i += 1) {
+    module_calls[`m${i}`] = {
+      expressions: { x: { references: [i ? `module.m${i - 1}.x` : 'aws_vpc.main.id'] } },
+      module: { outputs: { x: { expression: { references: ['var.x'] } } } }
+    };
+  }
+  const parsed = parseTerraformPlan({
+    resource_changes: [
+      planned('aws_vpc.main'),
+      planned('aws_subnet.far', { unknown: ['vpc_id'] }),
+      planned('module.loop.aws_subnet.app', { unknown: ['vpc_id'] })
+    ],
+    configuration: {
+      root_module: {
+        resources: [configured('aws_subnet.far', { vpc_id: [`module.m${depth - 1}.x`] })],
+        module_calls
+      }
+    }
+  });
+  assert.equal(parentOf(parsed, 'aws_subnet.far'), 'aws_vpc.main');
+  assert.equal(parentOf(parsed, 'module.loop.aws_subnet.app'), null);
+});
