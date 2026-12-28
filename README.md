@@ -78,6 +78,7 @@ tf-arch inspect <plan.json> [options]   Print a plan summary
   <plan.json> is the output of `terraform show -json`; pass `-` to read it from stdin.
 
   render   -o, --out <file>     Output path (default: architecture.svg)
+                               Use --out - for SVG on stdout and status on stderr
            -t, --title <text>   Diagram title (default: derived from the file name)
   serve    -p, --port <number>  Port (default: 5173; 0 picks a free port)
                --host <host>    Bind address (default: 127.0.0.1 — anything else exposes the plan)
@@ -92,6 +93,9 @@ tf-arch serve plan.json --open           # reloads updated plan.json on browser 
 
 # Commit a diagram alongside your module
 tf-arch render plan.json --out docs/architecture.svg --title "Production"
+
+# Pipe a plan straight to an SVG file. Status messages stay on stderr.
+terraform show -json tfplan | tf-arch render - --out - > diagram.svg
 
 # See how the plan was interpreted (useful when filing an issue)
 tf-arch inspect plan.json
