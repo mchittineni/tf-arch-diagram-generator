@@ -220,6 +220,34 @@ test('navbar and sidebar callbacks drive the app', async () => {
   assert.equal(app.diagramCanvas.filterProvider, 'gcp');
 });
 
+test('import modal: reopening clears the previous file selection', async () => {
+  const { app } = await mountApp();
+  const modal = app.importModal;
+  modal.open();
+  // jsdom disallows setting a non-empty file input value directly.
+  Object.defineProperty(modal.fileInput, 'value', { writable: true, value: 'plan.json' });
+  modal.close();
+  modal.open();
+  assert.equal(modal.fileInput.value, '');
+});
+
+test('import modal: selecting the same filename again reads the updated plan', async () => {
+  const { app, window } = await mountApp();
+  const modal = app.importModal;
+  const input = modal.fileInput;
+  modal.open();
+  Object.defineProperty(input, 'value', { writable: true, value: '' });
+  for (const name of ['first', 'updated']) {
+    const text = JSON.stringify({ resource_changes: [{ name }] });
+    const file = new window.File([text], 'plan.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.value = file.name;
+    input.dispatchEvent(new window.Event('change'));
+    assert.ok(await waitFor(() => modal.textarea.value === text));
+    assert.equal(input.value, '', 'the same path must be selectable again');
+  }
+});
+
 test('import modal: open, paste, validate, drag-drop and file read', async () => {
   const { app, window, document } = await mountApp();
   const modal = app.importModal;
@@ -283,6 +311,41 @@ test('import modal: open, paste, validate, drag-drop and file read', async () =>
   assert.ok(!modal.isOpen);
 });
 
+test('import modal: a binary plan shows conversion advice and a JSON retry clears it', async () => {
+  const { app, window } = await mountApp();
+  const modal = app.importModal;
+  modal.open();
+  const binary = new window.File(['PK\u0003\u0004binary'], 'tfplan');
+  const drop = mouse(window, 'drop');
+  Object.defineProperty(drop, 'dataTransfer', { value: { files: [binary] } });
+  modal.dropzone.dispatchEvent(drop);
+  assert.ok(await waitFor(() => modal.errorMsg.style.display === 'block'));
+  assert.match(modal.errorMsg.textContent, /terraform show -json tfplan > plan\.json/);
+  assert.equal(modal.textarea.value, '');
+
+  const json = '{"resource_changes": []}';
+  const file = new window.File([json], 'plan.json');
+  Object.defineProperty(modal.fileInput, 'files', { value: [file] });
+  modal.fileInput.dispatchEvent(new window.Event('change'));
+  assert.ok(await waitFor(() => modal.textarea.value === json));
+  assert.equal(modal.errorMsg.style.display, 'none');
+});
+
+test('import modal: a read failure clears stale input and explains how to retry', async (t) => {
+  const { app, window } = await mountApp();
+  const modal = app.importModal;
+  modal.open();
+  modal.textarea.value = '{}';
+  t.mock.method(window.FileReader.prototype, 'readAsText', function () {
+    this.dispatchEvent(new window.Event('error'));
+  });
+  modal.readFile(new window.File([], 'plan.json'));
+  assert.equal(modal.textarea.value, '');
+  assert.equal(modal.errorMsg.style.display, 'block');
+  assert.match(modal.errorMsg.textContent, /could not read/i);
+  assert.ok(modal.isOpen);
+});
+
 test('inspector renders update diffs, deletions and value formatting', async () => {
   const { app, document } = await mountApp();
 
@@ -294,8 +357,9 @@ test('inspector renders update diffs, deletions and value formatting', async () 
         name: 'up',
         change: {
           actions: ['update'],
-          before: { instance_class: 'db.t3.medium', multi_az: false, retired_attr: 'gone', port: 5432 },
-          after: { instance_class: 'db.r6g.large', multi_az: true, new_attr: null, port: 5432, opts: { a: 1 }, tags: { Env: 'prod' } }
+          before: { instance_class: 'db.t3.medium', multi_az: false, retired_attr: 'gone', endpoint: 'old-host', port: 5432 },
+          after: { instance_class: 'db.r6g.large', multi_az: true, new_attr: null, port: 5432, opts: { a: 1 }, tags: { Env: 'prod' } },
+          after_unknown: { endpoint: true, opts: { b: true } }
         }
       },
       {
@@ -309,6 +373,12 @@ test('inspector renders update diffs, deletions and value formatting', async () 
         type: 'aws_sqs_queue',
         name: 'same',
         change: { actions: ['no-op'], before: { name: 'q' }, after: { name: 'q' } }
+      },
+      {
+        address: 'aws_sqs_queue.new',
+        type: 'aws_sqs_queue',
+        name: 'new',
+        change: { actions: ['create'], before: null, after: {}, after_unknown: { arn: true } }
       }
     ]
   };
@@ -316,17 +386,26 @@ test('inspector renders update diffs, deletions and value formatting', async () 
   app.loadPlan(plan);
 
   const inspector = app.inspector;
-  const [updated, deleted, unchanged] = app.parsedPlan.nodes;
+  const [updated, deleted, unchanged, created] = app.parsedPlan.nodes;
 
   inspector.show(updated);
   let html = document.getElementById('inspector-container').innerHTML;
   assert.match(html, /Update \(~\)/);
   assert.match(html, /db\.t3\.medium/, 'old value shown');
   assert.match(html, /db\.r6g\.large/, 'new value shown');
-  assert.match(html, /retired_attr/, 'removed attribute shown');
+  const row = key => [...document.querySelectorAll('#inspector-container .attr-name')]
+    .find(cell => cell.textContent === key).closest('tr');
+  assert.equal(row('retired_attr').className, 'diff-removed');
+  assert.equal(row('endpoint').className, 'diff-changed');
+  assert.equal(row('endpoint').cells[1].textContent.trim().replace(/\s+/g, ' '), 'old-host ➔ (known after apply)');
+  assert.equal(row('opts').cells[1].textContent, '{"a":1}');
   assert.match(html, /Env/, 'tags rendered');
   assert.match(html, /5432/, 'numbers formatted');
   assert.match(html, /true/, 'booleans formatted');
+
+  inspector.show(created);
+  assert.equal(row('arn').className, 'diff-added');
+  assert.equal(row('arn').cells[1].textContent, '(known after apply)');
 
   inspector.show(deleted);
   html = document.getElementById('inspector-container').innerHTML;

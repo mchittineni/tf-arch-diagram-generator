@@ -189,18 +189,22 @@ function layoutNetwork({ provider, network, networkSubnets, networkOnlyNodes, pr
   let width = MIN_NETWORK_WIDTH;
 
   // Group subnets by zone (AWS AZ / GCP zone-region / Azure zone) so multi-AZ
-  // deployments read as parallel columns.
+  // deployments read as parallel columns. Track where the group label came from
+  // so regional or unzoned subnets are not mislabelled as zones.
   const zoneGroups = new Map();
   networkSubnets.forEach(subnet => {
-    const key = subnet.zone || subnet.region || `Default ${terms.zone}`;
-    if (!zoneGroups.has(key)) zoneGroups.set(key, []);
-    zoneGroups.get(key).push(subnet);
+    const source = subnet.zone ? 'zone' : subnet.region ? 'region' : 'none';
+    const value = subnet.zone || subnet.region || '';
+    const key = `${source}:${value}`;
+    if (!zoneGroups.has(key)) zoneGroups.set(key, { source, value, subnets: [] });
+    zoneGroups.get(key).subnets.push(subnet);
   });
 
   if (zoneGroups.size > 0) {
     let zoneX = x + 24;
 
-    zoneGroups.forEach((subnets, zoneKey) => {
+    zoneGroups.forEach((group) => {
+      const { subnets } = group;
       const zoneTop = innerTop;
       let subnetY = zoneTop + 30;
       let zoneWidth = NODE_WIDTH + 64;
@@ -238,11 +242,17 @@ function layoutNetwork({ provider, network, networkSubnets, networkOnlyNodes, pr
       });
 
       const zoneHeight = subnetY - zoneTop + 8;
+      const title =
+        group.source === 'zone'
+          ? `${terms.zone}: ${group.value}`
+          : group.source === 'region'
+            ? `${terms.region}: ${group.value}`
+            : 'No zone in the plan';
       containers.push({
-        id: `zone-${provider.id}-${network.id}-${zoneKey}`,
+        id: `zone-${provider.id}-${network.id}-${group.source}-${group.value || 'none'}`,
         type: 'zone',
         providerId: provider.id,
-        title: `${terms.zone}: ${zoneKey}`,
+        title,
         x: zoneX,
         y: zoneTop,
         width: zoneWidth,

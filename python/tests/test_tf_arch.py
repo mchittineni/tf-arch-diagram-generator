@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import tf_arch
 
@@ -40,6 +41,10 @@ class RenderTests(unittest.TestCase):
         svg = tf_arch.render(MULTI_CLOUD, title="Landing Zone")
         self.assertTrue(svg.startswith("<svg xmlns"))
         self.assertIn("Landing Zone", svg)
+
+    def test_render_title_starting_with_a_dash(self):
+        svg = tf_arch.render(MULTI_CLOUD, title="-prod")
+        self.assertIn("-prod", svg)
 
     def test_render_writes_out_file_creating_parents(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,6 +76,18 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(report["stats"]["total"], len(report["resources"]))
         self.assertEqual([p["id"] for p in report["providers"]], ["aws", "gcp", "azure"])
 
+    def test_inspect_decodes_utf8_regardless_of_locale(self):
+        address = 'aws_vpc.site["München"]'
+        plan = {"resource_changes": [{
+            "address": address,
+            "type": "aws_vpc",
+            "name": "site",
+            "change": {"actions": ["create"], "after": {}},
+        }]}
+        with patch("locale.getencoding", return_value="latin-1"):
+            report = tf_arch.inspect(plan)
+        self.assertEqual(report["resources"][0]["address"], address)
+
     def test_invalid_json_surfaces_cli_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.json"
@@ -98,7 +115,7 @@ class NodeDiscoveryTests(unittest.TestCase):
         env = {**os.environ, tf_arch.NODE_ENV_VAR: "/definitely/not/a/node/binary"}
         completed = subprocess.run(
             [sys.executable, "-m", "tf_arch", "--help"],
-            capture_output=True, text=True, env=env,
+            capture_output=True, encoding="utf-8", env=env,
         )
         self.assertEqual(completed.returncode, 127)
         self.assertIn("Node.js", completed.stderr)
@@ -108,7 +125,7 @@ class ModuleEntryPointTests(unittest.TestCase):
     def test_python_m_tf_arch_help(self):
         completed = subprocess.run(
             [sys.executable, "-m", "tf_arch", "--help"],
-            capture_output=True, text=True,
+            capture_output=True, encoding="utf-8",
         )
         self.assertEqual(completed.returncode, 0)
         for command in ("serve", "render", "inspect"):

@@ -125,6 +125,8 @@ Options
   -h, --help           Show this help
   -v, --version        Show version
 
+  Long options also accept --name=value, e.g. --out=diagram.svg or --title=-prod.
+
 Exit codes: 0 success · 1 error (details on stderr). Warnings go to stderr, so
 \`inspect --json\` stays clean JSON on stdout.
 
@@ -159,9 +161,18 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    // Long options also accept `--name=value`: the only way to pass a value
+    // starting with a dash (`--title=-prod`), and how Terraform writes flags.
+    const eq = arg.startsWith('--') ? arg.indexOf('=') : -1;
+    const name = eq > 0 ? arg.slice(0, eq) : arg;
+    const inline = eq > 0 ? arg.slice(eq + 1) : undefined;
     // A value-taking flag must be followed by a value, never by another flag:
     // `--title --out x.svg` used to silently set the title to "--out".
     const takeValue = () => {
+      if (inline !== undefined) {
+        if (inline === '') throw new Error(`Option ${name} requires a value`);
+        return inline;
+      }
       const next = argv[i + 1];
       // `-` (stdin) and negative numbers are values, so the real validator can reject them.
       if (next === undefined || (next.startsWith('-') && next !== '-' && !/^-\d/.test(next))) {
@@ -170,16 +181,19 @@ function parseArgs(argv) {
       i += 1;
       return next;
     };
+    const rejectValue = () => {
+      if (inline !== undefined) throw new Error(`Option ${name} does not take a value`);
+    };
 
-    switch (arg) {
+    switch (name) {
       case '-o': case '--out': options.out = takeValue(); break;
       case '-t': case '--title': options.title = takeValue(); break;
-      case '-p': case '--port': options.port = parsePort(takeValue(), arg); break;
+      case '-p': case '--port': options.port = parsePort(takeValue(), name); break;
       case '--host': options.host = takeValue(); break;
-      case '--open': options.open = true; break;
-      case '--json': options.json = true; break;
-      case '-h': case '--help': options.help = true; break;
-      case '-v': case '--version': options.version = true; break;
+      case '--open': rejectValue(); options.open = true; break;
+      case '--json': rejectValue(); options.json = true; break;
+      case '-h': case '--help': rejectValue(); options.help = true; break;
+      case '-v': case '--version': rejectValue(); options.version = true; break;
       default:
         if (arg.startsWith('-') && arg !== '-') throw new Error(`Unknown option: ${arg}`);
         positionals.push(arg);
@@ -203,10 +217,10 @@ const STDIN = '-';
 const planLabel = (planPath) => (planPath === STDIN ? 'stdin' : planPath);
 
 function readPlan(planPath) {
-  let raw;
+  let bytes;
   if (planPath === STDIN) {
     try {
-      raw = fs.readFileSync(0, 'utf8');
+      bytes = fs.readFileSync(0);
     } catch (err) {
       throw new Error(`Could not read the plan from stdin (${err.code || err.message}). Pipe it in: terraform show -json tfplan | tf-arch inspect -`);
     }
@@ -215,13 +229,19 @@ function readPlan(planPath) {
     // Read first and classify the failure afterwards: a check-then-read pair
     // would race with anything replacing the file in between.
     try {
-      raw = fs.readFileSync(resolved, 'utf8');
+      bytes = fs.readFileSync(resolved);
     } catch (err) {
       if (err.code === 'ENOENT') throw new Error(`Plan file not found: ${resolved}`);
       if (err.code === 'EISDIR') throw new Error(`${planPath} is a directory, not a plan file`);
       throw new Error(`Could not read ${planPath} (${err.code || err.message})`);
     }
   }
+
+  // Windows PowerShell can redirect a plan as UTF-16. TextDecoder strips the BOM.
+  let encoding = 'utf-8';
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
+  const raw = new TextDecoder(encoding).decode(bytes);
 
   // A binary plan (`terraform plan -out=tfplan`) is a zip archive.
   if (raw.startsWith('PK\u0003\u0004')) {
@@ -362,17 +382,56 @@ function commandServe(positionals, options) {
   }
 
   let planPayload = null;
-  if (planPath) {
+  let lastPlanSig = null;
+  const planTitle = planPath
+    ? (options.title || (planPath === STDIN ? 'Terraform Architecture' : path.basename(planPath)))
+    : null;
+
+  const loadPlanPayload = () => {
+    const stat = planPath && planPath !== STDIN ? fs.statSync(planPath) : null;
     const plan = readPlan(planPath);
-    // Fail fast on an unparseable plan rather than in the browser.
     const { parsed } = buildDiagram(plan, 'serve');
-    reportPlanCaveats(parsed, planPath);
-    planPayload = JSON.stringify({
-      title: options.title || (planPath === STDIN ? 'Terraform Architecture' : path.basename(planPath)),
-      plan
+    const payload = JSON.stringify({
+      title: planTitle,
+      plan,
+      ...(stat ? { updatedAt: stat.mtime.toISOString() } : {})
     });
-    console.log(`Loaded ${planLabel(planPath)}: ${parsed.nodes.length} resources · clouds: ${parsed.providers.map(p => p.shortName).join(', ') || 'none detected'}`);
+    return {
+      payload,
+      parsed,
+      sig: stat ? `${stat.mtimeMs}:${stat.size}` : null
+    };
+  };
+
+  if (planPath) {
+    // Fail fast on an unparseable plan rather than in the browser.
+    const loaded = loadPlanPayload();
+    reportPlanCaveats(loaded.parsed, planPath);
+    planPayload = loaded.payload;
+    lastPlanSig = loaded.sig;
+    console.log(`Loaded ${planLabel(planPath)}: ${loaded.parsed.nodes.length} resources · clouds: ${loaded.parsed.providers.map(p => p.shortName).join(', ') || 'none detected'}`);
   }
+
+  const refreshPlanIfChanged = () => {
+    if (!planPath || planPath === STDIN) return;
+    let stat;
+    try {
+      stat = fs.statSync(planPath);
+    } catch (err) {
+      warn(`could not stat ${planPath} (${err.code || err.message}); keeping last good plan.`);
+      return;
+    }
+    const sig = `${stat.mtimeMs}:${stat.size}`;
+    if (sig === lastPlanSig) return;
+    try {
+      const loaded = loadPlanPayload();
+      planPayload = loaded.payload;
+      lastPlanSig = loaded.sig;
+      console.log(`Reloaded ${planLabel(planPath)}: ${loaded.parsed.nodes.length} resources`);
+    } catch (err) {
+      warn(`could not reload ${planPath} (${err.message}); keeping last good plan.`);
+    }
+  };
 
   const requestedPort = Number.isInteger(options.port) ? options.port : 5173;
   const host = options.host || '127.0.0.1';
@@ -407,6 +466,7 @@ function commandServe(positionals, options) {
     }
 
     if (url.pathname === '/plan.json') {
+      refreshPlanIfChanged();
       if (!planPayload) {
         res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'application/json' });
         res.end('{"error":"no plan supplied"}');

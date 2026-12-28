@@ -117,6 +117,8 @@ export class ImportModal {
     this.fileInput.addEventListener('change', (e) => {
       if (e.target.files.length > 0) {
         this.readFile(e.target.files[0]);
+        // Let the same path trigger change again after the plan is regenerated.
+        this.fileInput.value = '';
       }
     });
 
@@ -147,7 +149,15 @@ export class ImportModal {
 
   readFile(file) {
     const reader = new FileReader();
+    this.textarea.value = '';
+    reader.onerror = () => {
+      this.showError('Could not read the selected file. Try again or paste the plan JSON.');
+    };
     reader.onload = (e) => {
+      if (e.target.result.startsWith('PK\u0003\u0004')) {
+        this.showError('This looks like a binary Terraform plan. Convert it first: terraform show -json tfplan > plan.json');
+        return;
+      }
       this.textarea.value = e.target.result;
       this.errorMsg.style.display = 'none';
     };
@@ -159,6 +169,7 @@ export class ImportModal {
     this.previouslyFocused = document.activeElement;
     this.backdrop.classList.add('open');
     this.textarea.value = '';
+    this.fileInput.value = '';
     this.errorMsg.style.display = 'none';
     this.textarea.focus();
   }
