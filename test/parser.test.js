@@ -974,3 +974,38 @@ test('subnets are labelled public or private from the plan, then from their name
     assert.equal(labelOf(cloud, name, attrs), expected, `${cloud} ${name} ${JSON.stringify(attrs)}`);
   }
 });
+
+test('networks and subnets show what the plan does to them', () => {
+  const colors = { create: '#10b981', update: '#f59e0b', delete: '#ef4444', 'no-op': '#64748b' };
+  const symbols = { create: '+', update: '~', delete: '-', 'no-op': '•' };
+  const resource = (type, name, action, attrs) => ({
+    address: `${type}.${name}`, type, name,
+    change: { actions: [action], before: action === 'create' ? null : attrs, after: action === 'delete' ? null : attrs }
+  });
+  const boxOf = (svg, id) => svg.match(new RegExp(`<g class="container-\\w+" data-id="${id}"[^]*?</g>`))[0];
+
+  for (const action of Object.keys(colors)) {
+    // In both plans only one container changes.
+    for (const changed of ['aws_vpc.main', 'aws_subnet.a']) {
+      const actionOf = address => (address === changed ? action : 'no-op');
+      const parsed = parseTerraformPlan({
+        resource_changes: [
+          resource('aws_vpc', 'main', actionOf('aws_vpc.main'), { id: 'vpc-1' }),
+          resource('aws_subnet', 'a', actionOf('aws_subnet.a'), { id: 'subnet-a', vpc_id: 'vpc-1' }),
+          resource('aws_subnet', 'b', 'no-op', { id: 'subnet-b', vpc_id: 'vpc-1' }),
+          resource('aws_instance', 'web', 'no-op', { id: 'i-1', subnet_id: 'subnet-b' })
+        ]
+      });
+      const svg = renderStandaloneSvg(computeArchitectureLayout(parsed), { title: 'Containers' });
+      const box = boxOf(svg, changed);
+      assert.match(box, new RegExp(`<circle [^>]*fill="${colors[action]}"`), `${changed} ${action}`);
+      assert.equal(box.match(/font-weight="bold">(.)</)[1], symbols[action], `${changed} ${action}`);
+      assert.match(boxOf(svg, 'aws_subnet.b'), /font-weight="bold">•</);
+
+      const border = id => boxOf(svg, id).match(/stroke="([^"]+)"/)[1];
+      if (changed === 'aws_subnet.a' && action !== 'no-op') {
+        assert.notEqual(border('aws_subnet.a'), border('aws_subnet.b'), `the border of a subnet to ${action} stands out`);
+      }
+    }
+  }
+});
