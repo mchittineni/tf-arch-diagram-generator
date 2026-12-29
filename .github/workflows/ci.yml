@@ -36,6 +36,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Keep this Node version aligned with the release job in publish.yml.
+      - name: Smoke-test semantic-release startup
+        if: matrix.node == 26
+        run: npm exec --offline -- semantic-release --version
+
       - name: Verify embedded icons match the official assets
         run: npm run icons:build:check
 
