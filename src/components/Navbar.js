@@ -9,6 +9,7 @@ export function renderNavbar(container, {
   stats,
   providers = [],
   currentTemplate,
+  customTitle,
   onTemplateChange,
   onImportClick,
   onExportClick,
@@ -33,8 +34,8 @@ export function renderNavbar(container, {
       </optgroup>
     `).join('');
 
-  const customOption = currentTemplate === 'custom'
-    ? '<option value="custom" selected>Imported plan</option>'
+  const customOption = customTitle
+    ? `<option value="custom" ${currentTemplate === 'custom' ? 'selected' : ''}>${escapeXml(customTitle)}</option>`
     : '';
 
   container.innerHTML = `
@@ -74,7 +75,7 @@ export function renderNavbar(container, {
       </div>
 
       <div class="nav-actions">
-        <select id="template-select" class="template-selector" title="Load a built-in example plan">
+        <select id="template-select" class="template-selector" title="Choose a plan">
           ${templateOptions}
           ${customOption}
         </select>

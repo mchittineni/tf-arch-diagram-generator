@@ -16,6 +16,7 @@ export class App {
   constructor() {
     this.appContainer = document.getElementById('app');
     this.currentTemplateKey = DEFAULT_SAMPLE_KEY;
+    this.customPlan = null;
     this.parsedPlan = null;
     this.layoutData = null;
 
@@ -33,8 +34,7 @@ export class App {
       const contentType = response.headers?.get?.('content-type') || '';
       if (response.ok && contentType.includes('json')) {
         const payload = await response.json();
-        this.currentTemplateKey = 'custom';
-        this.loadPlan(payload.plan ?? payload, payload.title);
+        this.loadPlan(payload.plan ?? payload, payload.title, 'custom');
         return;
       }
     } catch {
@@ -144,15 +144,8 @@ export class App {
     );
 
     // Initialize Import Modal
-    this.importModal = new ImportModal(this.modalContainer, (customPlanJson) => {
-      const previousKey = this.currentTemplateKey;
-      this.currentTemplateKey = 'custom';
-      try {
-        this.loadPlan(customPlanJson);
-      } catch (err) {
-        this.currentTemplateKey = previousKey;
-        throw err; // the dialog shows the message inline and stays open
-      }
+    this.importModal = new ImportModal(this.modalContainer, (customPlanJson, fileName) => {
+      this.loadPlan(customPlanJson, fileName, 'custom');
     });
 
     this.bindCanvasControls();
@@ -180,22 +173,27 @@ export class App {
     });
   }
 
-  loadPlan(planJson, title) {
+  loadPlan(planJson, title, key = this.currentTemplateKey) {
     try {
-      this.parsedPlan = parseTerraformPlan(planJson);
-      this.layoutData = computeArchitectureLayout(this.parsedPlan);
-      this.planTitle = title || SAMPLE_PLANS[this.currentTemplateKey]?.name || 'Terraform Architecture';
+      // A rejected import must leave both the current view and the last custom plan intact.
+      const parsed = parseTerraformPlan(planJson);
+      const layout = computeArchitectureLayout(parsed);
+      this.parsedPlan = parsed;
+      this.layoutData = layout;
+      this.currentTemplateKey = key;
+      this.planTitle = title || SAMPLE_PLANS[key]?.name || 'Imported plan';
+      if (key === 'custom') this.customPlan = { name: this.planTitle, data: planJson };
+      document.title = `${this.planTitle} | Terraform Architecture Visualizer`;
 
       // Render Navigation
       renderNavbar(this.navContainer, {
         stats: this.parsedPlan.stats,
         providers: this.parsedPlan.providers,
         currentTemplate: this.currentTemplateKey,
+        customTitle: this.customPlan?.name,
         onTemplateChange: (key) => {
-          this.currentTemplateKey = key;
-          if (SAMPLE_PLANS[key]) {
-            this.loadPlan(SAMPLE_PLANS[key].data);
-          }
+          const plan = key === 'custom' ? this.customPlan : SAMPLE_PLANS[key];
+          if (plan) this.loadPlan(plan.data, plan.name, key);
         },
         onImportClick: () => {
           this.importModal.open();
