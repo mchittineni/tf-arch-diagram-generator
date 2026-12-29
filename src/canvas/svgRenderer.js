@@ -201,7 +201,7 @@ function renderSubnet(c) {
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="6"
         fill="${fill}" stroke="${stroke}" stroke-width="1.5" />
       <text x="${c.x + 10}" y="${c.y + 16}" fill="${isPublic ? '#38bdf8' : '#94a3b8'}" font-size="10" font-weight="600" font-family="${FONT_SANS}">
-        ${isPublic ? 'public' : 'private'} · ${escapeXml(truncate(c.title, 30))}
+        ${c.tier ? `${c.tier} · ` : ''}${escapeXml(truncate(c.title, 30))}
       </text>
       ${c.subtitle ? `<text x="${c.x + 10}" y="${c.y + 30}" fill="#64748b" font-size="9" font-family="${FONT_MONO}">${escapeXml(c.subtitle)}</text>` : ''}
     </g>

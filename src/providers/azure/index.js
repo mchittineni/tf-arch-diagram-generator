@@ -385,8 +385,8 @@ export const azureProvider = {
     cidrKeys: ['address_prefixes.0', 'address_prefix', 'address_space.0'],
     tagKeys: ['tags'],
     groupKeys: ['resource_group_name'],
-    publicSubnetHints: ['pub', 'dmz', 'edge', 'ingress', 'gateway', 'frontend'],
-    isPublicSubnet: () => false
+    publicSubnetHints: ['public', 'pub', 'dmz', 'edge', 'ingress', 'gateway', 'frontend'],
+    isPublicSubnet: () => undefined
   },
 
   inferEdges(nodes, addEdge) {

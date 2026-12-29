@@ -332,8 +332,8 @@ export const awsProvider = {
     cidrKeys: ['cidr_block'],
     tagKeys: ['tags'],
     groupKeys: [],
-    publicSubnetHints: ['pub', 'dmz', 'edge', 'ingress'],
-    isPublicSubnet: (attrs) => attrs.map_public_ip_on_launch === true
+    publicSubnetHints: ['public', 'pub', 'dmz', 'edge', 'ingress'],
+    isPublicSubnet: (attrs) => attrs.map_public_ip_on_launch
   },
 
   /**
