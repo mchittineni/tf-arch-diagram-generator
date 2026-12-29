@@ -148,18 +148,37 @@ test('a plan served by the CLI is loaded instead of the demo template', async ()
     }]
   };
 
-  const { app, document } = await mountApp({
+  const title = 'Production <EU> & QA';
+  const { app, document, window } = await mountApp({
     planResponse: {
       ok: true,
       status: 200,
       headers: new Map([['content-type', 'application/json']]),
-      json: async () => ({ title: 'Served plan', plan })
+      json: async () => ({ title, plan })
     }
   });
 
   assert.equal(app.parsedPlan.nodes.length, 1);
   assert.equal(app.parsedPlan.nodes[0].address, 'google_storage_bucket.served');
   assert.match(document.querySelector('#nodes-layer').textContent, /served/);
+  const custom = () => document.querySelector('#template-select option[value="custom"]');
+  assert.equal(custom().textContent, title);
+  assert.ok(custom().selected);
+  assert.ok(document.title.includes(title));
+
+  const choose = key => {
+    const select = document.getElementById('template-select');
+    select.value = key;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  choose('azureAks');
+  assert.equal(custom().textContent, title);
+  assert.ok(!custom().selected);
+  assert.ok(!document.title.includes(title));
+  choose('custom');
+  assert.ok(custom().selected);
+  assert.ok(document.title.includes(title));
+  assert.equal(app.parsedPlan.nodes[0].address, 'google_storage_bucket.served');
 });
 
 test('a dev-server HTML fallback for plan.json falls back to the demo plan', async () => {

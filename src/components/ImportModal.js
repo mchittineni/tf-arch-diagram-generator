@@ -122,6 +122,8 @@ export class ImportModal {
       }
     });
 
+    this.textarea.addEventListener('input', () => { this.fileName = undefined; });
+
     document.getElementById('btn-submit-import').addEventListener('click', () => {
       const text = this.textarea.value.trim();
       if (!text) {
@@ -138,7 +140,7 @@ export class ImportModal {
       // Valid JSON that is not a plan (or fails to parse as one) stays in the
       // dialog with the reason shown inline instead of an alert() after close.
       try {
-        if (this.onImportSubmit(json) === false) return;
+        if (this.onImportSubmit(json, this.fileName) === false) return;
       } catch (err) {
         this.showError(err.message || String(err));
         return;
@@ -149,6 +151,7 @@ export class ImportModal {
 
   readFile(file) {
     const reader = new FileReader();
+    this.fileName = undefined;
     this.textarea.value = '';
     reader.onerror = () => {
       this.showError('Could not read the selected file. Try again or paste the plan JSON.');
@@ -159,6 +162,7 @@ export class ImportModal {
         return;
       }
       this.textarea.value = e.target.result;
+      this.fileName = file.name;
       this.errorMsg.style.display = 'none';
     };
     reader.readAsText(file);
@@ -168,6 +172,7 @@ export class ImportModal {
     this.isOpen = true;
     this.previouslyFocused = document.activeElement;
     this.backdrop.classList.add('open');
+    this.fileName = undefined;
     this.textarea.value = '';
     this.fileInput.value = '';
     this.errorMsg.style.display = 'none';

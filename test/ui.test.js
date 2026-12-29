@@ -337,6 +337,30 @@ test('import modal: open, paste, validate, drag-drop and file read', async () =>
   assert.ok(!modal.isOpen);
 });
 
+test('import modal: filenames label custom plans and a paste replaces the last file', async () => {
+  const { app, window, document } = await mountApp();
+  const modal = app.importModal;
+  const submit = () => document.getElementById('btn-submit-import').click();
+  const json = '{"resource_changes": []}';
+  modal.open();
+  modal.readFile(new window.File([json], 'qa & dev.json'));
+  assert.ok(await waitFor(() => modal.textarea.value === json));
+  submit();
+  assert.equal(document.querySelector('#template-select :checked').textContent, 'qa & dev.json');
+  assert.ok(document.title.includes('qa & dev.json'));
+
+  modal.open();
+  modal.readFile(new window.File(['{}'], 'other.json'));
+  assert.ok(await waitFor(() => modal.textarea.value === '{}'));
+  modal.textarea.value = json;
+  modal.textarea.dispatchEvent(new window.Event('input'));
+  submit();
+  assert.equal(document.querySelectorAll('#template-select option[value="custom"]').length, 1);
+  assert.equal(document.querySelector('#template-select :checked').textContent, 'Imported plan');
+  assert.ok(!document.title.includes('qa & dev.json'));
+  assert.ok(!document.title.includes('other.json'));
+});
+
 test('import modal: a binary plan shows conversion advice and a JSON retry clears it', async () => {
   const { app, window } = await mountApp();
   const modal = app.importModal;
