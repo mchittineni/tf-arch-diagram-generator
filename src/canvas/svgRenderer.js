@@ -440,10 +440,29 @@ function buildLegendLayout(nodes = [], containers = [], edges = [], padding = 40
   return { rows: row + 1, placed };
 }
 
+// Node has no font metrics. Estimate the bold 18 px heading by glyph width,
+// remembering the last whole code point that leaves room for an ellipsis.
+function fitHeading(value, availableWidth) {
+  const title = String(value ?? '');
+  let width = 0;
+  let end = 0;
+  for (const char of title) {
+    if (/[MWmw@]|[^\x00-\xff]/u.test(char)) width += 20;
+    else if (/[A-Z]/.test(char)) width += 15;
+    else if (/[ijlrtf .,:;!|]/.test(char)) width += 7;
+    else width += 12;
+
+    if (width > availableWidth) return `${title.slice(0, end)}…`;
+    if (width + 18 <= availableWidth) end += char.length;
+  }
+  return title;
+}
+
 export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background = '#0b1120', legend = true } = {}) {
   const { bounds, containers, edges, nodes } = layout;
   const padding = 40;
   const width = bounds.width;
+  const heading = fitHeading(title, width - 2 * padding);
   const rowHeight = 24;
   const legendLayout = legend ? buildLegendLayout(nodes, containers, edges, padding, width) : { rows: 0, placed: [] };
   const legendExtraHeight = legendLayout.rows > 0 ? 46 + (legendLayout.rows - 1) * rowHeight : 0;
@@ -454,7 +473,7 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
   <title>${escapeXml(title)}</title>
   ${SVG_DEFS}
   <rect width="${width}" height="${height}" fill="${background}"/>
-  <text x="${padding}" y="36" fill="#f8fafc" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(title)}</text>
+  <text x="${padding}" y="36" fill="#f8fafc" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>
   <g transform="translate(0, 26)">
     <g class="containers-layer">${renderContainers(containers)}</g>
     <g class="edges-layer">${renderEdges(edges)}</g>
