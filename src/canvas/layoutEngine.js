@@ -68,7 +68,7 @@ export function computeArchitectureLayout(parsedData) {
 
       // Subnets of this network, ordered public-facing first for readability.
       networkSubnets.sort((a, b) =>
-        Number(isPublicSubnet(provider, b)) - Number(isPublicSubnet(provider, a)));
+        Number(subnetTier(provider, b) === 'public') - Number(subnetTier(provider, a) === 'public'));
 
       const result = layoutNetwork({
         provider,
@@ -188,18 +188,29 @@ function splitExternalNodes(provider, providerNodes, providerNetworks, providerS
   return { entryNodes, looseSubnets, downstreamNodes };
 }
 
-function isPublicSubnet(provider, subnet) {
-  const { hierarchy } = provider;
-  const name = `${subnet.name || ''} ${subnet.after?.name || ''}`.toLowerCase();
-  const tagValues = Object.values(subnet.tags || {}).join(' ').toLowerCase();
-  const haystack = `${name} ${tagValues}`;
+// Win over a provider's public hints: "private-edge" is a private subnet.
+const PRIVATE_SUBNET_HINTS = ['private', 'priv', 'internal', 'isolated'];
 
-  if (hierarchy.publicSubnetHints.some(hint => haystack.includes(hint))) return true;
-  try {
-    return hierarchy.isPublicSubnet({ ...subnet.before, ...subnet.after }) === true;
-  } catch {
-    return false;
-  }
+/** Lower-case words of a name: "GatewaySubnet-1a" gives gateway, subnet, 1, a. */
+function wordsOf(name) {
+  if (typeof name !== 'string') return [];
+  const words = name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) || [];
+  return words.map(word => word.toLowerCase());
+}
+
+/** 'public', 'private', or null when the plan does not say. */
+function subnetTier(provider, subnet) {
+  const { hierarchy } = provider;
+  const attrs = { ...subnet.before, ...subnet.after };
+  const isPublic = hierarchy.isPublicSubnet(attrs);
+  if (isPublic === true) return 'public';
+
+  // Names come before a `false`: it is also the default on public subnets
+  // whose instances get their addresses another way.
+  const words = [subnet.name, attrs.name, subnet.tags?.Name].flatMap(wordsOf);
+  if (PRIVATE_SUBNET_HINTS.some(hint => words.includes(hint))) return 'private';
+  if (hierarchy.publicSubnetHints.some(hint => words.includes(hint))) return 'public';
+  return isPublic === false ? 'private' : null;
 }
 
 /** Draws a subnet as a box at the given position, with its resources stacked inside. */
@@ -228,7 +239,7 @@ function layoutSubnet({ provider, subnet, providerNodes, x, y, containers }) {
     y,
     width,
     height,
-    tier: isPublicSubnet(provider, subnet) ? 'public' : 'private'
+    tier: subnetTier(provider, subnet)
   });
 
   return { width, height };

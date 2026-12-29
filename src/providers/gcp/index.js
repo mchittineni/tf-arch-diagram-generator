@@ -255,9 +255,9 @@ export const gcpProvider = {
     cidrKeys: ['ip_cidr_range'],
     tagKeys: ['labels'],
     groupKeys: ['project'],
-    publicSubnetHints: ['pub', 'dmz', 'edge', 'ingress', 'external'],
-    // A GCP subnetwork with Private Google Access off and no NAT hint reads as public-facing.
-    isPublicSubnet: (attrs) => attrs.private_ip_google_access === false
+    publicSubnetHints: ['public', 'pub', 'dmz', 'edge', 'ingress', 'external'],
+    // No attribute says so. private_ip_google_access only controls access to Google APIs.
+    isPublicSubnet: () => undefined
   },
 
   inferEdges(nodes, addEdge) {

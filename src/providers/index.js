@@ -40,7 +40,7 @@ export const UNKNOWN_PROVIDER = {
   hierarchy: {
     networkTypes: [], subnetTypes: [], networkRefKeys: [], subnetRefKeys: [],
     zoneKeys: [], regionKeys: [], cidrKeys: [], tagKeys: ['tags'], groupKeys: [],
-    publicSubnetHints: [], isPublicSubnet: () => false
+    publicSubnetHints: [], isPublicSubnet: () => undefined
   },
   inferEdges() {},
   isEntryResource: () => false

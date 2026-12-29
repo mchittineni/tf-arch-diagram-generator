@@ -928,3 +928,49 @@ test('sample plans connect the EKS secret to its key and the AKS role assignment
     }
   }
 });
+
+test('subnets are labelled public or private from the plan, then from their name', () => {
+  const clouds = {
+    aws: ['aws_vpc', 'aws_subnet', { vpc_id: 'net-1' }],
+    google: ['google_compute_network', 'google_compute_subnetwork', { network: 'net-1' }],
+    azurerm: ['azurerm_virtual_network', 'azurerm_subnet', { virtual_network_name: 'net-1' }]
+  };
+  const labelOf = (cloud, name, attrs) => {
+    const [networkType, subnetType, reference] = clouds[cloud];
+    const resource = (type, resourceName, after) => ({
+      address: `${type}.${resourceName}`, type, name: resourceName, change: { actions: ['create'], after }
+    });
+    const parsed = parseTerraformPlan({
+      resource_changes: [
+        resource(networkType, 'main', { id: 'net-1', name: 'net-1' }),
+        resource(subnetType, name, { ...reference, ...attrs })
+      ]
+    });
+    const svg = renderStandaloneSvg(computeArchitectureLayout(parsed), parsed);
+    return svg.match(/^\s*(?:(\w+) · )?Subnet(?:work)?: /m)[1];
+  };
+
+  const cases = [
+    // The three subnets from the issue, and one that really is public.
+    ['aws', 'private_db', { map_public_ip_on_launch: false, tags: { Name: 'private-db', Team: 'ledger' } }, 'private'],
+    ['aws', 'private_app', { map_public_ip_on_launch: false, tags: { Repo: 'git@github.com:acme/infra-public.git' } }, 'private'],
+    ['google', 'private', { name: 'private-db', private_ip_google_access: false }, 'private'],
+    ['aws', 'a', { map_public_ip_on_launch: true, tags: { Name: 'public-a' } }, 'public'],
+
+    // Only whole words of the name count, and "private" wins over the others.
+    ['aws', 'db', { map_public_ip_on_launch: false, tags: { Name: 'ledger', Topic: 'knowledge' } }, 'private'],
+    ['aws', 'knowledge', { tags: { Team: 'edge' } }, undefined],
+    ['aws', 'edge', { tags: { Name: 'private-edge' } }, 'private'],
+    ['azurerm', 'gw', { name: 'GatewaySubnet' }, 'public'],
+
+    // `false` is also the default on public subnets, so the name decides.
+    ['aws', 'public_1a', { map_public_ip_on_launch: false }, 'public'],
+
+    // No label when the plan does not say.
+    ['google', 'app', { name: 'app', private_ip_google_access: false }, undefined],
+    ['azurerm', 'app', { name: 'app' }, undefined]
+  ];
+  for (const [cloud, name, attrs, expected] of cases) {
+    assert.equal(labelOf(cloud, name, attrs), expected, `${cloud} ${name} ${JSON.stringify(attrs)}`);
+  }
+});
