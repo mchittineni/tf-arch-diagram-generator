@@ -156,6 +156,41 @@ test('an empty plan produces an empty but valid diagram', () => {
   assert.match(renderStandaloneSvg(layout, { title: 'Empty' }), /<svg/);
 });
 
+test('a narrow diagram shortens only the visible title and keeps the full accessible name', () => {
+  const plan = {
+    resource_changes: ['aws_sns_topic', 'aws_sqs_queue'].map(type => ({
+      address: `${type}.events`, type, name: 'events',
+      change: { actions: ['create'], after: {} }
+    }))
+  };
+  const layout = computeArchitectureLayout(parseTerraformPlan(plan));
+  const title = 'Terraform Architecture — notifications-production.plan.json';
+  const svg = renderStandaloneSvg(layout, { title });
+  const [, x, heading] = svg.match(/<text x="(\d+)"[^>]*>([^<]+)<\/text>/);
+  assert.ok(heading.endsWith('…'));
+  assert.ok(title.startsWith(heading.slice(0, -1)));
+  assert.ok(2 * Number(x) + heading.length * 10 <= layout.bounds.width);
+  assert.ok(svg.includes(`<title>${title}</title>`));
+  assert.ok(svg.includes(`aria-label="${title}"`));
+
+  const short = renderStandaloneSvg(layout, { title: 'Topics & queues' });
+  assert.match(short, /<text [^>]*>Topics &amp; queues<\/text>/);
+});
+
+test('standalone headings account for wide letters and never split surrogate pairs', () => {
+  const layout = { bounds: { width: 500, height: 200 }, nodes: [], edges: [], containers: [] };
+  const heading = title => renderStandaloneSvg(layout, { title }).match(/<text [^>]*>([^<]+)<\/text>/)[1];
+
+  const wide = heading('W'.repeat(48));
+  assert.match(wide, /^W+…$/);
+  assert.ok(wide.length * 18 <= layout.bounds.width - 80);
+
+  // Vary the prefix so the cutoff crosses both halves of a supplementary character.
+  for (let length = 20; length <= 42; length++) {
+    assert.ok(heading('a'.repeat(length) + '🚀' + 'x'.repeat(30)).isWellFormed());
+  }
+});
+
 test('resource names are escaped in rendered SVG', () => {
   const plan = {
     resource_changes: [{
