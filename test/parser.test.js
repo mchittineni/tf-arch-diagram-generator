@@ -712,6 +712,48 @@ test('a subnet that names a VPC outside the plan is not put in another one', () 
   }
 });
 
+test('a subnet whose VPC is outside the plan is drawn around its resources', () => {
+  const inSubnet = { after: { subnet_id: 'subnet-0aa11' } };
+  const layout = computeArchitectureLayout(parseTerraformPlan({
+    resource_changes: [
+      planned('aws_vpc.other', { after: { id: 'vpc-0other' } }),
+      planned('aws_subnet.app', { after: { id: 'subnet-0aa11', vpc_id: 'vpc-0abc', cidr_block: '10.0.1.0/24' } }),
+      planned('aws_subnet.data', { after: { id: 'subnet-0cc33', vpc_id: 'vpc-0abc' } }),
+      planned('aws_subnet.empty', { after: { id: 'subnet-0bb22', vpc_id: 'vpc-0abc' } }),
+      planned('aws_instance.web', inSubnet),
+      planned('aws_instance.api', inSubnet),
+      // Names a VPC from the plan as well; its subnet still decides where it goes.
+      planned('aws_instance.both', { after: { subnet_id: 'subnet-0aa11', vpc_id: 'vpc-0other' } }),
+      // Spans two subnets: drawn in the first one, with a line to the second.
+      planned('aws_db_subnet_group.db', { after: { subnet_ids: ['subnet-0cc33', 'subnet-0aa11'] } }),
+      planned('aws_s3_bucket.logs')
+    ]
+  }));
+  const nodeOf = id => layout.nodes.find(n => n.id === id);
+  const boxOf = id => layout.containers.find(c => c.id === id);
+  const contains = (outer, inner) =>
+    inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width &&
+    inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
+  const overlaps = (a, b) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  const app = boxOf('aws_subnet.app');
+  assert.equal(app?.type, 'subnet');
+  for (const id of ['aws_instance.web', 'aws_instance.api', 'aws_instance.both']) {
+    assert.ok(contains(app, nodeOf(id)), `${id} must be inside its subnet`);
+  }
+  assert.ok(contains(boxOf('aws_subnet.data'), nodeOf('aws_db_subnet_group.db')));
+  assert.ok(layout.edges.some(e => [e.source, e.target].sort().join() === 'aws_db_subnet_group.db,aws_subnet.app'),
+    'a line to the subnet ends at its box');
+
+  assert.equal(boxOf('aws_subnet.empty'), undefined, 'a subnet without resources stays a card');
+  const separate = [
+    app, boxOf('aws_subnet.data'), boxOf('aws_vpc.other'), nodeOf('aws_subnet.empty'), nodeOf('aws_s3_bucket.logs')
+  ];
+  separate.forEach((a, i) => separate.slice(i + 1).forEach(b =>
+    assert.ok(!overlaps(a, b), `${a.id} and ${b.id} must not overlap`)));
+});
+
 test('a VPC named through a local or another resource is still found', () => {
   // The shape of terraform-aws-modules/vpc: `vpc_id = local.vpc_id`, and locals are not in the plan.
   const network = {

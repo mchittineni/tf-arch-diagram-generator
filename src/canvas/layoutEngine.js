@@ -41,7 +41,8 @@ export function computeArchitectureLayout(parsedData) {
     const contentX = bandX + (isMultiCloud ? BAND_PAD : 20);
 
     // ---- 1. Entry services (DNS, CDN, API gateways, public IPs) ----
-    const { entryNodes, downstreamNodes } = splitExternalNodes(provider, providerNodes, providerNetworks, providerSubnets);
+    const { entryNodes, looseSubnets, downstreamNodes } =
+      splitExternalNodes(provider, providerNodes, providerNetworks, providerSubnets);
 
     if (entryNodes.length > 0) {
       let x = contentX;
@@ -84,7 +85,23 @@ export function computeArchitectureLayout(parsedData) {
       y += result.height + 50;
     });
 
-    // ---- 3. Regional / global services outside any network ----
+    // ---- 3. Subnets with resources whose network is not in the plan ----
+    for (let i = 0; i < looseSubnets.length; i += 4) {
+      let x = contentX;
+      let rowHeight = 0;
+      looseSubnets.slice(i, i + 4).forEach(subnet => {
+        const box = layoutSubnet({ provider, subnet, providerNodes, x, y, containers });
+        // Unlike a subnet inside a network, this one used to be a card that lines
+        // could reach, so its box takes the card's place as their end point.
+        Object.assign(subnet, { x, y, ...box });
+        x += box.width + NODE_GAP_X;
+        rowHeight = Math.max(rowHeight, box.height);
+        bandMaxX = Math.max(bandMaxX, x);
+      });
+      y += rowHeight + NODE_GAP_Y;
+    }
+
+    // ---- 4. Regional / global services outside any network ----
     if (downstreamNodes.length > 0) {
       let x = contentX;
       let rowIndex = 0;
@@ -150,10 +167,13 @@ function placeNode(node, x, y) {
 
 function splitExternalNodes(provider, providerNodes, providerNetworks, providerSubnets) {
   const networkIds = new Set(providerNetworks.map(n => n.id));
-  // Only subnets that hang off a network in this plan become containers; an
-  // orphan subnet (its network lives outside the plan) renders as a plain node.
+  // A subnet whose network lives outside the plan gets a box of its own when it
+  // has resources to show, and otherwise renders as a plain node.
+  const usedSubnetIds = new Set(providerNodes.map(n => n.parentSubnetId));
+  const looseSubnets = providerSubnets.filter(s =>
+    !networkIds.has(s.parentNetworkId) && usedSubnetIds.has(s.id));
   const containerSubnetIds = new Set(
-    providerSubnets.filter(s => networkIds.has(s.parentNetworkId)).map(s => s.id)
+    providerSubnets.filter(s => networkIds.has(s.parentNetworkId)).concat(looseSubnets).map(s => s.id)
   );
 
   const external = providerNodes.filter(n => {
@@ -165,7 +185,7 @@ function splitExternalNodes(provider, providerNodes, providerNetworks, providerS
 
   const entryNodes = external.filter(n => provider.isEntryResource(n.type));
   const downstreamNodes = external.filter(n => !entryNodes.includes(n));
-  return { entryNodes, downstreamNodes };
+  return { entryNodes, looseSubnets, downstreamNodes };
 }
 
 function isPublicSubnet(provider, subnet) {
@@ -180,6 +200,38 @@ function isPublicSubnet(provider, subnet) {
   } catch {
     return false;
   }
+}
+
+/** Draws a subnet as a box at the given position, with its resources stacked inside. */
+function layoutSubnet({ provider, subnet, providerNodes, x, y, containers }) {
+  const { terms } = provider;
+  const members = providerNodes.filter(n => n.parentSubnetId === subnet.id);
+
+  let nodeY = y + 42;
+  members.forEach(member => {
+    placeNode(member, x + 16, nodeY);
+    nodeY += NODE_HEIGHT + NODE_GAP_Y;
+  });
+
+  const width = NODE_WIDTH + 32;
+  const height = Math.max(120, (nodeY - y) + 12);
+
+  subnet.renderedAsContainer = true;
+  containers.push({
+    id: subnet.id,
+    type: 'subnet',
+    providerId: provider.id,
+    title: `${terms.subnet}: ${subnet.displayName || subnet.name || subnet.cidr || terms.subnet}`,
+    subtitle: subnet.cidr || subnet.zone || subnet.region || '',
+    action: subnet.action,
+    x,
+    y,
+    width,
+    height,
+    tier: isPublicSubnet(provider, subnet) ? 'public' : 'private'
+  });
+
+  return { width, height };
 }
 
 function layoutNetwork({ provider, network, networkSubnets, networkOnlyNodes, providerNodes, x, y, containers }) {
@@ -210,35 +262,11 @@ function layoutNetwork({ provider, network, networkSubnets, networkOnlyNodes, pr
       let zoneWidth = NODE_WIDTH + 64;
 
       subnets.forEach(subnet => {
-        const subnetX = zoneX + 16;
-        const members = providerNodes.filter(n => n.parentSubnetId === subnet.id);
-
-        let nodeY = subnetY + 42;
-        members.forEach(member => {
-          placeNode(member, subnetX + 16, nodeY);
-          nodeY += NODE_HEIGHT + NODE_GAP_Y;
+        const box = layoutSubnet({
+          provider, subnet, providerNodes, x: zoneX + 16, y: subnetY, containers
         });
-
-        const subnetHeight = Math.max(120, (nodeY - subnetY) + 12);
-        const subnetWidth = NODE_WIDTH + 32;
-        zoneWidth = Math.max(zoneWidth, subnetWidth + 32);
-
-        subnet.renderedAsContainer = true;
-        containers.push({
-          id: subnet.id,
-          type: 'subnet',
-          providerId: provider.id,
-          title: `${terms.subnet}: ${subnet.displayName || subnet.name || subnet.cidr || terms.subnet}`,
-          subtitle: subnet.cidr || subnet.zone || subnet.region || '',
-          action: subnet.action,
-          x: subnetX,
-          y: subnetY,
-          width: subnetWidth,
-          height: subnetHeight,
-          tier: isPublicSubnet(provider, subnet) ? 'public' : 'private'
-        });
-
-        subnetY += subnetHeight + 24;
+        zoneWidth = Math.max(zoneWidth, box.width + 32);
+        subnetY += box.height + 24;
       });
 
       const zoneHeight = subnetY - zoneTop + 8;
