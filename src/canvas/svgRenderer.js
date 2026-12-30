@@ -458,6 +458,33 @@ function fitHeading(value, availableWidth) {
   return title;
 }
 
+// Count nodes, not visible cards: networks and subnets rendered as containers
+// are still Terraform resources, whereas cloud/zone boxes are not.
+function describeDiagram(nodes, containers) {
+  const networks = containers.filter(container => container.type === 'network').length;
+  const counts = { create: 0, update: 0, delete: 0, noop: 0 };
+  const changes = { delete: [], create: [], update: [] };
+  for (const node of nodes) {
+    const action = Object.hasOwn(counts, node.action) ? node.action : 'noop';
+    counts[action] += 1;
+    if (action !== 'noop' && changes[action].length < 20) {
+      changes[action].push(node.address ?? node.name ?? node.id);
+    }
+  }
+  const summary = `${nodes.length} resource${nodes.length === 1 ? '' : 's'} in ${networks} network${networks === 1 ? '' : 's'}. ` +
+    `${counts.create} to create, ${counts.update} to update, ${counts.delete} to destroy, ${counts.noop} unchanged.`;
+  const parts = [];
+  let remaining = 20;
+  for (const [action, label] of [['delete', 'Destroy'], ['create', 'Create'], ['update', 'Update']]) {
+    const addresses = changes[action].slice(0, remaining);
+    if (addresses.length) parts.push(`${label}: ${addresses.join(', ')}`);
+    remaining -= addresses.length;
+  }
+  const more = counts.delete + counts.create + counts.update - (20 - remaining);
+  if (more > 0) parts.push(`and ${more} more`);
+  return parts.length ? `${summary} ${parts.join('; ')}.` : summary;
+}
+
 export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background = '#0b1120', legend = true } = {}) {
   const { bounds, containers, edges, nodes } = layout;
   const padding = 40;
@@ -469,8 +496,13 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
   const height = bounds.height + legendExtraHeight;
   const legendStartY = bounds.height + 24;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}">
-  <title>${escapeXml(title)}</title>
+  // Each SVG may be generated independently (even in different CLI processes)
+  // and later embedded beside another. Use Web Crypto available in Node and
+  // browsers rather than a process-local counter.
+  const prefix = `tfarch-${Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('')}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}" aria-labelledby="${prefix}-title" aria-describedby="${prefix}-desc">
+  <title id="${prefix}-title">${escapeXml(title)}</title>
+  <desc id="${prefix}-desc">${escapeXml(describeDiagram(nodes, containers))}</desc>
   ${SVG_DEFS}
   <rect width="${width}" height="${height}" fill="${background}"/>
   <text x="${padding}" y="36" fill="#f8fafc" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>
