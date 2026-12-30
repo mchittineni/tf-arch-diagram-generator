@@ -84,11 +84,14 @@ export class DiagramCanvas {
       this.viewport.style.cursor = 'grab';
     });
 
-    // Clicking empty canvas (without panning) clears the selection.
+    // Clicking a network or subnet (without panning) selects it. Clicking it
+    // again, or clicking empty canvas, clears the selection.
     this.viewport.addEventListener('click', (e) => {
       if (this.didDrag) return;
       if (e.target.closest('.diagram-node') || e.target.closest('.diagram-edge') || e.target.closest('.control-btn')) return;
-      if (this.selectedNodeId) this.deselectNode();
+      const box = this.containerAt(e.clientX, e.clientY);
+      if (box && box.id !== this.selectedNodeId) this.selectNode(box.id);
+      else if (this.selectedNodeId) this.deselectNode();
     });
 
     this.viewport.addEventListener('wheel', (e) => {
@@ -171,7 +174,6 @@ export class DiagramCanvas {
 
   render(layoutData) {
     this.layoutData = layoutData;
-    this.containersLayer.innerHTML = renderContainers(layoutData.containers);
     this.edgesLayer.innerHTML = renderEdges(layoutData.edges, { showLabels: this.showEdgeLabels });
     this.bindEdgeInteractions();
     this.renderNodeLayer();
@@ -222,13 +224,16 @@ export class DiagramCanvas {
 
   renderNodeLayer() {
     if (!this.layoutData) return;
-    this.nodesLayer.innerHTML = renderNodes(this.layoutData.nodes, {
+    const { nodes, containers } = this.layoutData;
+    const state = {
       selectedNodeId: this.selectedNodeId,
       filterCategory: this.filterCategory,
       filterAction: this.filterAction,
       filterProvider: this.filterProvider,
       searchTerm: this.searchTerm
-    });
+    };
+    this.containersLayer.innerHTML = renderContainers(containers, { nodes, ...state });
+    this.nodesLayer.innerHTML = renderNodes(nodes, state);
     this.bindNodeInteractions();
   }
 
@@ -260,7 +265,8 @@ export class DiagramCanvas {
 
   /**
    * Spotlights a node's direct connections: its edges light up with directional distinction
-   * (inbound vs outbound), unrelated nodes and edges fade back. Pass null to clear.
+   * (inbound vs outbound), unrelated nodes and edges fade back. The resources inside a
+   * network or subnet stay visible with it. Pass null to clear.
    */
   highlightConnections(id) {
     const edgeEls = this.edgesLayer.querySelectorAll('.diagram-edge');
@@ -271,7 +277,8 @@ export class DiagramCanvas {
       return;
     }
 
-    const neighbors = new Set([id]);
+    const members = (this.layoutData?.nodes || []).filter(n => n.parentSubnetId === id || n.parentNetworkId === id);
+    const neighbors = new Set([id, ...members.map(n => n.id)]);
     edgeEls.forEach(el => {
       const source = el.getAttribute('data-source');
       const target = el.getAttribute('data-target');
@@ -303,10 +310,35 @@ export class DiagramCanvas {
     if (this.onNodeSelect) this.onNodeSelect(null);
   }
 
-  /** Double-click: glide the viewport to center on a node. */
-  zoomToNode(node) {
+  /** The innermost subnet or network drawn at a point of the window, if any. */
+  containerAt(clientX, clientY) {
     const rect = this.viewport.getBoundingClientRect();
-    const targetScale = Math.max(this.scale, 1.3);
+    const x = (clientX - rect.left - this.panX) / this.scale;
+    const y = (clientY - rect.top - this.panY) / this.scale;
+    const hits = (this.layoutData?.containers || []).filter(c =>
+      x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height);
+    return hits.find(c => c.type === 'subnet') || hits.find(c => c.type === 'network');
+  }
+
+  /** Glides to a resource, whether it is drawn as a card or as a box around others. */
+  zoomToResource(id) {
+    const { containers = [], nodes = [] } = this.layoutData || {};
+    const box = containers.find(c => c.id === id);
+    if (box) {
+      // A network can be larger than the window, so zoom out until all of it is visible.
+      const rect = this.viewport.getBoundingClientRect();
+      const fitScale = Math.min((rect.width - 80) / box.width, (rect.height - 80) / box.height);
+      this.zoomToNode(box, Math.max(fitScale, 0.2));
+      return;
+    }
+    const card = nodes.find(n => n.id === id && n.x !== undefined);
+    if (card) this.zoomToNode(card);
+  }
+
+  /** Double-click: glide the viewport to center on a node. */
+  zoomToNode(node, maxScale = Infinity) {
+    const rect = this.viewport.getBoundingClientRect();
+    const targetScale = Math.min(Math.max(this.scale, 1.3), maxScale);
     this.animated(() => {
       this.scale = targetScale;
       this.panX = rect.width / 2 - (node.x + node.width / 2) * targetScale;

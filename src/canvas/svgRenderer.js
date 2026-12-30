@@ -141,14 +141,41 @@ export const SVG_DEFS = `
   </defs>
 `;
 
-export function renderContainers(containers = []) {
+/**
+ * Renders the boxes around resources. Networks and subnets are resources too, so
+ * like `renderNodes` this takes the canvas state, plus the `nodes` to filter by.
+ */
+export function renderContainers(containers = [], { nodes = [], ...state } = {}) {
+  const nodesById = new Map(nodes.map(node => [node.id, node]));
+
   return containers.map(c => {
     if (c.type === 'cloud') return renderCloudBand(c);
-    if (c.type === 'network') return renderNetwork(c);
     if (c.type === 'zone') return renderZone(c);
-    if (c.type === 'subnet') return renderSubnet(c);
+
+    const node = nodesById.get(c.id);
+    const look = {
+      isSelected: state.selectedNodeId === c.id,
+      isDimmed: Boolean(node) && !matchesFilters(node, state)
+    };
+    if (c.type === 'network') return renderNetwork(c, look);
+    if (c.type === 'subnet') return renderSubnet(c, look);
     return '';
   }).join('');
+}
+
+/** Whether a resource passes the filters and the search of the interactive canvas. */
+function matchesFilters(node, { filterCategory = 'all', filterAction = 'all', filterProvider = 'all', searchTerm = '' }) {
+  const needle = searchTerm.trim().toLowerCase();
+  return (filterCategory === 'all' || node.icon.categoryKey === filterCategory) &&
+    (filterAction === 'all' || node.action === filterAction) &&
+    (filterProvider === 'all' || node.providerId === filterProvider) &&
+    (!needle || [node.name, node.type, node.address].some(text => text.toLowerCase().includes(needle)));
+}
+
+/** The round `+`, `~`, `-` or `•` mark that tells what the plan does to a resource. */
+function actionBadge(action, cx, cy) {
+  return `<circle cx="${cx}" cy="${cy}" r="7" fill="${ACTION_COLORS[action] || ACTION_COLORS.noop}" />
+        <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" fill="#fff" font-size="10" font-weight="bold">${ACTION_SYMBOLS[action] || '•'}</text>`;
 }
 
 function renderCloudBand(c) {
@@ -165,17 +192,18 @@ function renderCloudBand(c) {
   `;
 }
 
-function renderNetwork(c) {
+function renderNetwork(c, { isSelected, isDimmed }) {
   const accent = c.accentColor || '#8c4fff';
   const actionColor = ACTION_COLORS[c.action] || accent;
   return `
-    <g class="container-network" data-id="${escapeXml(c.id)}">
+    <g class="container-network${isSelected ? ' selected' : ''}" data-id="${escapeXml(c.id)}"${isDimmed ? ' opacity="0.2"' : ''}>
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="12"
-        fill="${hexToRgba(accent, 0.04)}" stroke="${actionColor}" stroke-width="2" stroke-dasharray="6 3" />
+        fill="${hexToRgba(accent, 0.04)}" stroke="${isSelected ? '#38bdf8' : actionColor}" stroke-width="${isSelected ? 3 : 2}" stroke-dasharray="6 3" />
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="32" rx="12" fill="${hexToRgba(accent, 0.15)}" />
       <text x="${c.x + 16}" y="${c.y + 20}" fill="#e2e8f0" font-size="12" font-weight="700" font-family="${FONT_SANS}">
         ${escapeXml(c.title)}${c.subtitle ? `<tspan fill="#94a3b8" font-weight="400"> (${escapeXml(c.subtitle)})</tspan>` : ''}
       </text>
+      ${actionBadge(c.action, c.x + c.width - 18, c.y + 16)}
     </g>
   `;
 }
@@ -192,18 +220,22 @@ function renderZone(c) {
   `;
 }
 
-function renderSubnet(c) {
+function renderSubnet(c, { isSelected, isDimmed }) {
   const isPublic = c.tier === 'public';
-  const stroke = isPublic ? 'rgba(56, 189, 248, 0.4)' : 'rgba(148, 163, 184, 0.3)';
+  const isChanged = c.action !== 'noop' && Boolean(ACTION_COLORS[c.action]);
+  let stroke = isPublic ? 'rgba(56, 189, 248, 0.4)' : 'rgba(148, 163, 184, 0.3)';
+  if (isChanged) stroke = hexToRgba(ACTION_COLORS[c.action], 0.7);
+  if (isSelected) stroke = '#38bdf8';
   const fill = isPublic ? 'rgba(56, 189, 248, 0.04)' : 'rgba(255, 255, 255, 0.02)';
   return `
-    <g class="container-subnet" data-id="${escapeXml(c.id)}">
+    <g class="container-subnet${isSelected ? ' selected' : ''}" data-id="${escapeXml(c.id)}"${isDimmed ? ' opacity="0.2"' : ''}>
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="6"
-        fill="${fill}" stroke="${stroke}" stroke-width="1.5" />
+        fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? 2.5 : 1.5}" />
       <text x="${c.x + 10}" y="${c.y + 16}" fill="${isPublic ? '#38bdf8' : '#94a3b8'}" font-size="10" font-weight="600" font-family="${FONT_SANS}">
         ${c.tier ? `${c.tier} · ` : ''}${escapeXml(truncate(c.title, 30))}
       </text>
       ${c.subtitle ? `<text x="${c.x + 10}" y="${c.y + 30}" fill="#64748b" font-size="9" font-family="${FONT_MONO}">${escapeXml(c.subtitle)}</text>` : ''}
+      ${actionBadge(c.action, c.x + c.width - 14, c.y + 28)}
     </g>
   `;
 }
@@ -293,25 +325,15 @@ export function renderEdges(edges = [], state = {}) {
  * (selection + filters); the CLI renderer passes nothing.
  */
 export function renderNodes(nodes = [], state = {}) {
-  const { selectedNodeId = null, filterCategory = 'all', filterAction = 'all', filterProvider = 'all', searchTerm = '' } = state;
-  const needle = searchTerm.trim().toLowerCase();
+  const { selectedNodeId = null } = state;
 
   return nodes.map(node => {
     if (node.renderedAsContainer) return '';
     if (node.x === undefined || node.y === undefined) return '';
 
-    const matchesCategory = filterCategory === 'all' || node.icon.categoryKey === filterCategory;
-    const matchesAction = filterAction === 'all' || node.action === filterAction;
-    const matchesProvider = filterProvider === 'all' || node.providerId === filterProvider;
-    const matchesSearch = !needle ||
-      node.name.toLowerCase().includes(needle) ||
-      node.type.toLowerCase().includes(needle) ||
-      node.address.toLowerCase().includes(needle);
-
-    const isDimmed = !(matchesCategory && matchesAction && matchesProvider && matchesSearch);
+    const isDimmed = !matchesFilters(node, state);
     const isSelected = selectedNodeId === node.id;
     const actionColor = ACTION_COLORS[node.action] || ACTION_COLORS.noop;
-    const actionSymbol = ACTION_SYMBOLS[node.action] || '•';
 
     // Official GCP/Azure glyphs are designed for light surfaces, so they get a
     // light tile behind them; AWS icons carry their own gradient square.
@@ -334,8 +356,7 @@ export function renderNodes(nodes = [], state = {}) {
               stroke="${isSelected ? '#38bdf8' : hexToRgba(actionColor, 0.5)}"
               stroke-width="${isSelected ? 2.5 : 1.5}"
               filter="${isSelected ? 'url(#node-glow)' : 'url(#node-shadow)'}"/>
-        <circle cx="${node.width - 14}" cy="14" r="7" fill="${actionColor}" />
-        <text x="${node.width - 14}" y="17.5" text-anchor="middle" fill="#fff" font-size="10" font-weight="bold">${actionSymbol}</text>
+        ${actionBadge(node.action, node.width - 14, 14)}
         ${tile}
         <g transform="translate(${iconX}, ${(node.height - iconSize) / 2})">${embedIcon(node.icon.svg, iconSize)}</g>
         <g transform="translate(56, 26)">
