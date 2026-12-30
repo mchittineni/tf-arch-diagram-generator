@@ -111,7 +111,7 @@ Running `tf-arch serve` with no plan shows eight bundled example architectures (
 
 ### Accessible SVG exports
 
-Exported SVGs include a full title and a text description of resource and network totals, plus up to 20 changed resources (destroyed resources first). Inline SVGs reference these through unique `aria-labelledby` and `aria-describedby` IDs. When embedding the SVG as an `<img>` or Markdown image, provide equivalent alt text because assistive technology does not read the SVG's internal description in that context:
+Exported SVGs include a full title and a text description of resource and network totals, plus up to 20 changed resources (destroyed resources first). Inline SVGs reference these through content-derived `aria-labelledby` and `aria-describedby` IDs, so repeated renders of the same diagram are reproducible. Identical copies use the same IDs and reference identical text. When embedding the SVG as an `<img>` or Markdown image, provide equivalent alt text because assistive technology does not read the SVG's internal description in that context:
 
 ```html
 <img src="architecture.svg" alt="Production plan: 11 resources in 2 networks; 4 to create, none to update or destroy.">

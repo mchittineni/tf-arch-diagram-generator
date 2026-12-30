@@ -210,12 +210,7 @@ test('render --out - writes only the SVG to stdout and reports progress on stder
     assert.equal(piped.code, 0);
     assert.equal(fs.existsSync(path.join(dir, '-')), false);
     const written = fs.readFileSync(path.join(dir, 'diagram.svg'), 'utf8');
-    const prefix = svg => svg.match(/aria-labelledby="(tfarch-[0-9a-f]{32})-title"/)[1];
-    // Independent exports intentionally have different accessibility IDs, but
-    // the file and stdout paths otherwise produce the same markup.
-    assert.notEqual(prefix(piped.stdout), prefix(written));
-    const normalize = svg => svg.replaceAll(prefix(svg), 'tfarch-export');
-    assert.equal(normalize(piped.stdout), normalize(written));
+    assert.equal(piped.stdout, written);
     assert.match(piped.stderr, /Wrote .*stdout/);
     assert.match(piped.stderr, /resources · clouds:/);
     assert.match(piped.stderr, /create .*update .*destroy/);

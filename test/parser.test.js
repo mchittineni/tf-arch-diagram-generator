@@ -1003,9 +1003,20 @@ test('standalone diagrams describe resource totals and a bounded list of changes
   assert.match(summary, /and 2 more/);
   assert.doesNotMatch(summary, /aws_vpc\.network/);
 
-  const second = renderStandaloneSvg(layout, { title: 'Plan & changes' });
-  assert.notEqual(second.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
-  assert.notEqual(second.match(/aria-describedby="([^"]+)"/)?.[1], descId);
+  const second = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(plan)), { title: 'Plan & changes' });
+  assert.equal(second.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+  assert.equal(second.match(/aria-describedby="([^"]+)"/)?.[1], descId);
+  assert.equal(second, svg);
+  const differentTitle = renderStandaloneSvg(layout, { title: 'Other plan' });
+  assert.notEqual(differentTitle.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+  const differentPlan = { resource_changes: [...plan.resource_changes, resource('aws_instance', 'other', 'no-op')] };
+  const differentSvg = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(differentPlan)), { title: 'Plan & changes' });
+  assert.notEqual(differentSvg.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+  assert.notEqual(differentSvg.match(/aria-describedby="([^"]+)"/)?.[1], descId);
+  const movedLayout = { ...layout, nodes: layout.nodes.map(node => node.x === undefined ? node : { ...node, x: node.x + 1 }) };
+  const movedSvg = renderStandaloneSvg(movedLayout, { title: 'Plan & changes' });
+  assert.equal(movedSvg.match(/<desc id="[^"]+">([^<]+)<\/desc>/)?.[1], summary);
+  assert.notEqual(movedSvg.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
 });
 
 test('standalone empty diagrams describe zero resources without listing changes', () => {
@@ -1014,7 +1025,6 @@ test('standalone empty diagrams describe zero resources without listing changes'
   assert.match(svg, /<desc id="[^"]+">0 resources in 0 networks\. 0 to create, 0 to update, 0 to destroy, 0 unchanged\.<\/desc>/);
 });
 
-
 test('standalone descriptions announce updates and use singular counts', () => {
   const plan = { resource_changes: [{
     type: 'aws_instance', name: 'web', address: 'aws_instance.web',
@@ -1022,4 +1032,39 @@ test('standalone descriptions announce updates and use singular counts', () => {
   }] };
   const svg = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(plan)));
   assert.match(svg, /<desc id="[^"]+">1 resource in 0 networks\. 0 to create, 1 to update, 0 to destroy, 0 unchanged\. Update: aws_instance\.web\.<\/desc>/);
+});
+
+test('networks and subnets show what the plan does to them', () => {
+  const colors = { create: '#10b981', update: '#f59e0b', delete: '#ef4444', 'no-op': '#64748b' };
+  const symbols = { create: '+', update: '~', delete: '-', 'no-op': '•' };
+  const resource = (type, name, action, attrs) => ({
+    address: `${type}.${name}`, type, name,
+    change: { actions: [action], before: action === 'create' ? null : attrs, after: action === 'delete' ? null : attrs }
+  });
+  const boxOf = (svg, id) => svg.match(new RegExp(`<g class="container-\\w+" data-id="${id}"[^]*?</g>`))[0];
+
+  for (const action of Object.keys(colors)) {
+    // In both plans only one container changes.
+    for (const changed of ['aws_vpc.main', 'aws_subnet.a']) {
+      const actionOf = address => (address === changed ? action : 'no-op');
+      const parsed = parseTerraformPlan({
+        resource_changes: [
+          resource('aws_vpc', 'main', actionOf('aws_vpc.main'), { id: 'vpc-1' }),
+          resource('aws_subnet', 'a', actionOf('aws_subnet.a'), { id: 'subnet-a', vpc_id: 'vpc-1' }),
+          resource('aws_subnet', 'b', 'no-op', { id: 'subnet-b', vpc_id: 'vpc-1' }),
+          resource('aws_instance', 'web', 'no-op', { id: 'i-1', subnet_id: 'subnet-b' })
+        ]
+      });
+      const svg = renderStandaloneSvg(computeArchitectureLayout(parsed), { title: 'Containers' });
+      const box = boxOf(svg, changed);
+      assert.match(box, new RegExp(`<circle [^>]*fill="${colors[action]}"`), `${changed} ${action}`);
+      assert.equal(box.match(/font-weight="bold">(.)</)[1], symbols[action], `${changed} ${action}`);
+      assert.match(boxOf(svg, 'aws_subnet.b'), /font-weight="bold">•</);
+
+      const border = id => boxOf(svg, id).match(/stroke="([^"]+)"/)[1];
+      if (changed === 'aws_subnet.a' && action !== 'no-op') {
+        assert.notEqual(border('aws_subnet.a'), border('aws_subnet.b'), `the border of a subnet to ${action} stands out`);
+      }
+    }
+  }
 });

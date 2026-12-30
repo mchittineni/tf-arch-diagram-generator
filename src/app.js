@@ -138,8 +138,7 @@ export class App {
         this.diagramCanvas.selectNode(targetNodeId);
         const node = this.parsedPlan?.nodes.find(n => n.id === targetNodeId);
         if (node) this.inspector.show(node, this.layoutData?.edges, this.parsedPlan?.nodes);
-        const layoutNode = this.layoutData?.nodes.find(n => n.id === targetNodeId);
-        if (layoutNode && layoutNode.x !== undefined) this.diagramCanvas.zoomToNode(layoutNode);
+        this.diagramCanvas.zoomToResource(targetNodeId);
       }
     );
 
@@ -227,8 +226,7 @@ export class App {
           const node = this.parsedPlan.nodes.find(n => n.id === id);
           if (node) this.inspector.show(node, this.layoutData?.edges, this.parsedPlan?.nodes);
           // Glide the canvas to the picked resource so the sidebar drives the view.
-          const layoutNode = this.layoutData?.nodes.find(n => n.id === id);
-          if (layoutNode && layoutNode.x !== undefined) this.diagramCanvas.zoomToNode(layoutNode);
+          this.diagramCanvas.zoomToResource(id);
         }
       });
 
