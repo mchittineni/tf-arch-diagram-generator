@@ -1,5 +1,7 @@
 import { SVG_DEFS, renderContainers, renderEdges, renderNodes, escapeXml } from './svgRenderer.js';
 
+const MIN_SCALE = 0.2;
+
 /**
  * Interactive Diagram Canvas: SVG viewport with pan, zoom, filtering,
  * selection and hover tooltips. All markup comes from the shared
@@ -120,8 +122,20 @@ export class DiagramCanvas {
     window.setTimeout(() => { this.viewportGroup.style.transition = ''; }, 380);
   }
 
+  /** The largest scale at which a box of the diagram is fully visible, with a 40 px margin. */
+  fitScale({ width, height }) {
+    const rect = this.viewport.getBoundingClientRect();
+    const scale = Math.min((rect.width - 80) / width, (rect.height - 80) / height);
+    return scale > 0 ? scale : 1; // the window has no usable size (yet)
+  }
+
+  /** Zooming out stops at 20%, or lower when the whole diagram needs that to fit. */
+  minScale() {
+    return this.layoutData ? Math.min(MIN_SCALE, this.fitScale(this.layoutData.bounds)) : MIN_SCALE;
+  }
+
   zoom(factor, clientX, clientY) {
-    const newScale = Math.min(Math.max(0.2, this.scale * factor), 3.0);
+    const newScale = Math.min(Math.max(this.minScale(), this.scale * factor), 3.0);
     if (newScale === this.scale) return;
 
     if (clientX !== undefined && clientY !== undefined) {
@@ -150,9 +164,7 @@ export class DiagramCanvas {
     const rect = this.viewport.getBoundingClientRect();
     const bounds = this.layoutData.bounds;
 
-    const scaleX = (rect.width - 80) / bounds.width;
-    const scaleY = (rect.height - 80) / bounds.height;
-    this.scale = Math.min(Math.max(Math.min(scaleX, scaleY), 0.25), 1.2);
+    this.scale = Math.min(this.fitScale(bounds), 1.2);
 
     this.panX = (rect.width - bounds.width * this.scale) / 2;
     this.panY = Math.max(30, (rect.height - bounds.height * this.scale) / 2);
@@ -326,9 +338,7 @@ export class DiagramCanvas {
     const box = containers.find(c => c.id === id);
     if (box) {
       // A network can be larger than the window, so zoom out until all of it is visible.
-      const rect = this.viewport.getBoundingClientRect();
-      const fitScale = Math.min((rect.width - 80) / box.width, (rect.height - 80) / box.height);
-      this.zoomToNode(box, Math.max(fitScale, 0.2));
+      this.zoomToNode(box, this.fitScale(box));
       return;
     }
     const card = nodes.find(n => n.id === id && n.x !== undefined);
