@@ -209,7 +209,8 @@ test('render --out - writes only the SVG to stdout and reports progress on stder
     const piped = runFull(['render', '-', '--out', '-'], plan, dir);
     assert.equal(piped.code, 0);
     assert.equal(fs.existsSync(path.join(dir, '-')), false);
-    assert.equal(piped.stdout, fs.readFileSync(path.join(dir, 'diagram.svg'), 'utf8'));
+    const written = fs.readFileSync(path.join(dir, 'diagram.svg'), 'utf8');
+    assert.equal(piped.stdout, written);
     assert.match(piped.stderr, /Wrote .*stdout/);
     assert.match(piped.stderr, /resources · clouds:/);
     assert.match(piped.stderr, /create .*update .*destroy/);
