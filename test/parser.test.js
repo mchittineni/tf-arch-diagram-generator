@@ -170,7 +170,8 @@ test('a narrow diagram shortens only the visible title and keeps the full access
   assert.ok(heading.endsWith('…'));
   assert.ok(title.startsWith(heading.slice(0, -1)));
   assert.ok(2 * Number(x) + heading.length * 10 <= layout.bounds.width);
-  assert.ok(svg.includes(`<title>${title}</title>`));
+  const titleId = svg.match(/aria-labelledby="([^"]+)"/)[1];
+  assert.ok(svg.includes(`<title id="${titleId}">${title}</title>`));
   assert.ok(svg.includes(`aria-label="${title}"`));
 
   const short = renderStandaloneSvg(layout, { title: 'Topics & queues' });
@@ -973,6 +974,64 @@ test('subnets are labelled public or private from the plan, then from their name
   for (const [cloud, name, attrs, expected] of cases) {
     assert.equal(labelOf(cloud, name, attrs), expected, `${cloud} ${name} ${JSON.stringify(attrs)}`);
   }
+});
+
+test('standalone diagrams describe resource totals and a bounded list of changes', () => {
+  const resource = (type, name, action, address = `${type}.${name}`) => ({
+    type, name, address,
+    change: { actions: [action], before: {}, after: {} }
+  });
+  const plan = { resource_changes: [
+    ...Array.from({ length: 21 }, (_, i) => resource('aws_s3_bucket', `bucket${i}`, 'create')),
+    resource('aws_vpc', 'network', 'no-op'),
+    resource('aws_instance', 'gone', 'delete', 'module.hr.aws_instance.<gone&>')
+  ] };
+  const layout = computeArchitectureLayout(parseTerraformPlan(plan));
+  const svg = renderStandaloneSvg(layout, { title: 'Plan & changes' });
+  const titleId = svg.match(/aria-labelledby="([^"]+)"/)?.[1];
+  const descId = svg.match(/aria-describedby="([^"]+)"/)?.[1];
+  assert.ok(titleId && descId && titleId !== descId);
+  assert.ok(svg.includes(`<title id="${titleId}">Plan &amp; changes</title>`));
+  const description = svg.match(/<desc id="([^"]+)">([^<]+)<\/desc>/);
+  assert.equal(description?.[1], descId);
+  const summary = description[2];
+  assert.match(summary, /23 resources in 1 network\. 21 to create, 0 to update, 1 to destroy, 1 unchanged\./);
+  assert.match(summary, /Destroy: module\.hr\.aws_instance\.&lt;gone&amp;&gt;/);
+  assert.ok(summary.indexOf('Destroy:') < summary.indexOf('Create:'));
+  assert.match(summary, /aws_s3_bucket\.bucket18/);
+  assert.doesNotMatch(summary, /aws_s3_bucket\.bucket19|aws_s3_bucket\.bucket20/);
+  assert.match(summary, /and 2 more/);
+  assert.doesNotMatch(summary, /aws_vpc\.network/);
+
+  const second = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(plan)), { title: 'Plan & changes' });
+  assert.equal(second.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+  assert.equal(second.match(/aria-describedby="([^"]+)"/)?.[1], descId);
+  assert.equal(second, svg);
+  const differentTitle = renderStandaloneSvg(layout, { title: 'Other plan' });
+  assert.notEqual(differentTitle.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+  const differentPlan = { resource_changes: [...plan.resource_changes, resource('aws_instance', 'other', 'no-op')] };
+  const differentSvg = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(differentPlan)), { title: 'Plan & changes' });
+  assert.notEqual(differentSvg.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+  assert.notEqual(differentSvg.match(/aria-describedby="([^"]+)"/)?.[1], descId);
+  const movedLayout = { ...layout, nodes: layout.nodes.map(node => node.x === undefined ? node : { ...node, x: node.x + 1 }) };
+  const movedSvg = renderStandaloneSvg(movedLayout, { title: 'Plan & changes' });
+  assert.equal(movedSvg.match(/<desc id="[^"]+">([^<]+)<\/desc>/)?.[1], summary);
+  assert.notEqual(movedSvg.match(/aria-labelledby="([^"]+)"/)?.[1], titleId);
+});
+
+test('standalone empty diagrams describe zero resources without listing changes', () => {
+  const layout = computeArchitectureLayout(parseTerraformPlan({ resource_changes: [] }));
+  const svg = renderStandaloneSvg(layout);
+  assert.match(svg, /<desc id="[^"]+">0 resources in 0 networks\. 0 to create, 0 to update, 0 to destroy, 0 unchanged\.<\/desc>/);
+});
+
+test('standalone descriptions announce updates and use singular counts', () => {
+  const plan = { resource_changes: [{
+    type: 'aws_instance', name: 'web', address: 'aws_instance.web',
+    change: { actions: ['update'], before: {}, after: {} }
+  }] };
+  const svg = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(plan)));
+  assert.match(svg, /<desc id="[^"]+">1 resource in 0 networks\. 0 to create, 1 to update, 0 to destroy, 0 unchanged\. Update: aws_instance\.web\.<\/desc>/);
 });
 
 test('networks and subnets show what the plan does to them', () => {
