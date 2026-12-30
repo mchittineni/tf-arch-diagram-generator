@@ -137,6 +137,47 @@ test('canvas: pan, zoom clamping, fit, reset and filters', async () => {
   assert.equal(tooltip.style.display, 'none');
 });
 
+// One VPC for every ten resources: the VPC itself, two subnets and seven instances.
+function largePlan(resources) {
+  const changes = [];
+  const add = (type, name, after) => changes.push({ address: `${type}.${name}`, type, name, change: { actions: ['create'], before: null, after } });
+  for (let v = 0; v < resources / 10; v += 1) {
+    add('aws_vpc', `v${v}`, { id: `vpc-${v}`, cidr_block: `10.${v}.0.0/16` });
+    for (const s of [0, 1]) add('aws_subnet', `v${v}_${s}`, { id: `subnet-${v}-${s}`, vpc_id: `vpc-${v}`, cidr_block: `10.${v}.${s}.0/24` });
+    for (let i = 0; i < 7; i += 1) add('aws_instance', `v${v}_${i}`, { id: `i-${v}-${i}`, subnet_id: `subnet-${v}-${i % 2}` });
+  }
+  return { resource_changes: changes };
+}
+
+test('canvas: fit to screen shows all of a large plan, and zooming out reaches the same scale', async () => {
+  const { app, document } = await mountApp();
+  const canvas = app.diagramCanvas;
+  const viewport = document.getElementById('canvas-viewport');
+  viewport.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1100, height: 836 });
+
+  for (const count of [100, 500]) {
+    app.loadPlan(largePlan(count));
+    const { bounds, nodes } = canvas.layoutData;
+    assert.equal(nodes.length + canvas.layoutData.containers.length >= count, true, 'the whole plan is drawn');
+    canvas.fitToScreen();
+    const fitted = canvas.scale;
+    assert.ok(fitted < 0.2, `${count} resources need less than the usual limit`);
+    assert.ok(canvas.panX >= 0 && canvas.panX + bounds.width * fitted <= 1100, `${count} resources fit the width`);
+    assert.ok(canvas.panY >= 0 && canvas.panY + bounds.height * fitted <= 836, `${count} resources fit the height`);
+
+    canvas.resetZoom();
+    for (let i = 0; i < 40; i += 1) canvas.zoom(0.8);
+    assert.equal(canvas.scale, fitted, 'zooming out by hand reaches the same scale and stops there');
+  }
+
+  // A plan that fits at a normal size keeps the 120% and 20% limits.
+  app.loadPlan(subnetDestroyPlan());
+  canvas.fitToScreen();
+  assert.equal(canvas.scale, 1.2);
+  for (let i = 0; i < 40; i += 1) canvas.zoom(0.8);
+  assert.equal(canvas.scale, 0.2);
+});
+
 test('canvas: connection spotlight, keyboard shortcuts and zoom-to-node', async () => {
   const { app, window, document } = await mountApp();
   const canvas = app.diagramCanvas;
