@@ -196,3 +196,53 @@ test('a dev-server HTML fallback for plan.json falls back to the demo plan', asy
   assert.ok(app.parsedPlan.nodes.length > 1, 'should have loaded the demo plan');
   assert.deepEqual(consoleErrors, [], 'the HTML fallback must not log an error');
 });
+
+test('bootstrap falls back to the demo plan when fetching plan.json fails', async () => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
+    url: 'http://localhost:5173/',
+    pretendToBeVisual: true
+  });
+
+  const { window } = dom;
+  const consoleErrors = [];
+  const uncaught = [];
+
+  global.window = window;
+  global.document = window.document;
+  global.Blob = window.Blob;
+  global.XMLSerializer = window.XMLSerializer;
+  global.URL = window.URL;
+  global.alert = (message) => { throw new Error(`unexpected alert(): ${message}`); };
+  global.fetch = async () => { throw new Error('network down'); };
+
+  const originalError = console.error;
+  console.error = (...args) => consoleErrors.push(args.join(' '));
+  window.addEventListener('error', (event) => uncaught.push(event.message));
+
+  const { App } = await import('../src/app.js');
+  const app = new App();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  console.error = originalError;
+
+  assert.ok(app.parsedPlan.nodes.length > 1, 'should have loaded the demo plan');
+  assert.deepEqual(uncaught, [], 'no uncaught errors during startup');
+  assert.deepEqual(consoleErrors, [], 'network failure should not log an error');
+});
+
+test('missing canvas controls are warned about without breaking initialization', async () => {
+  const { app, document } = await mountApp();
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+
+  // Remove a control and re-run binding to exercise the defensive guard.
+  const btn = document.getElementById('btn-zoom-in');
+  btn.remove();
+  app.bindCanvasControls();
+
+  console.warn = originalWarn;
+  assert.ok(warnings.some((msg) => msg.includes('btn-zoom-in')), 'missing control should be reported');
+  assert.ok(document.querySelector('#main-svg'), 'diagram should still render');
+  assert.ok(app.diagramCanvas, 'canvas should still initialize');
+});

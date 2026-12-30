@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { applyTheme, getStoredTheme, initTheme, normalizeTheme, storeTheme, THEME_STORAGE_KEY, toggleTheme } from '../src/theme.js';
+import { buildSvgDefs, getDiagramPalette, renderContainers, renderEdges, renderStandaloneSvg } from '../src/canvas/svgRenderer.js';
 
 function makeDom() {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
@@ -26,7 +27,7 @@ function makeDom() {
   return dom;
 }
 
-const fresh = (path) => import(`../src/${path}?t=${Date.now()}-${Math.random()}`);
+const fresh = (path) => import(`../src/${path}`);
 
 async function mountApp() {
   const dom = makeDom();
@@ -84,6 +85,22 @@ test('app renders a theme toggle and persists the selected theme', async () => {
   assert.match(document.getElementById('btn-toggle-theme').textContent, /Dark mode/);
 });
 
+test('theme toggle preserves keyboard focus and updates accessible labels', async () => {
+  const { document } = await mountApp();
+
+  const toggle = document.getElementById('btn-toggle-theme');
+  toggle.focus();
+  assert.equal(document.activeElement, toggle, 'toggle should be focused before activation');
+
+  toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+
+  const updatedToggle = document.getElementById('btn-toggle-theme');
+  assert.equal(document.activeElement, updatedToggle, 'focus should remain on the theme toggle');
+  assert.equal(updatedToggle.getAttribute('aria-label'), 'Switch to dark mode');
+  assert.equal(updatedToggle.getAttribute('title'), 'Switch to dark mode');
+  assert.match(updatedToggle.textContent, /Dark mode/);
+});
+
 test('theme toggle refreshes diagram rendering without breaking selection', async () => {
   const { app, document } = await mountApp();
   const node = document.querySelector('.diagram-node');
@@ -99,4 +116,103 @@ test('theme toggle refreshes diagram rendering without breaking selection', asyn
   assert.equal(selected.getAttribute('data-id'), selectedId);
   const card = document.querySelector('.diagram-node .node-card');
   assert.equal(card.getAttribute('fill'), '#ffffff');
+});
+
+test('diagram palette and SVG rendering use theme-aware colors', () => {
+  const dark = getDiagramPalette('dark');
+  const light = getDiagramPalette('light');
+
+  assert.equal(dark.background, '#0b1120');
+  assert.equal(light.background, '#f8fafc');
+  assert.equal(dark.edgeStroke, 'rgba(148, 163, 184, 0.35)');
+  assert.equal(light.edgeStroke, 'rgba(100, 116, 139, 0.45)');
+  assert.notEqual(dark.interactive, light.interactive);
+
+  const neutralEdge = [{
+    id: 'e1',
+    source: 'a',
+    target: 'b',
+    label: 'traffic',
+    type: 'solid',
+    srcPos: { x: 0, y: 0 },
+    tgtPos: { x: 100, y: 100 }
+  }];
+  const dependencyEdge = [{
+    id: 'e2',
+    source: 'a',
+    target: 'b',
+    label: 'reads',
+    type: 'dependency',
+    srcPos: { x: 0, y: 0 },
+    tgtPos: { x: 100, y: 100 }
+  }];
+
+  const darkNeutral = renderEdges(neutralEdge, { palette: dark });
+  const lightNeutral = renderEdges(neutralEdge, { palette: light });
+  assert.match(darkNeutral, /rgba\(148, 163, 184, 0\.35\)/);
+  assert.match(lightNeutral, /rgba\(100, 116, 139, 0\.45\)/);
+
+  const darkDependency = renderEdges(dependencyEdge, { palette: dark });
+  const lightDependency = renderEdges(dependencyEdge, { palette: light });
+  assert.match(darkDependency, /#a5b4fc/);
+  assert.match(lightDependency, /#a5b4fc/);
+
+  const subnet = {
+    id: 'subnet-1',
+    type: 'subnet',
+    tier: 'public',
+    x: 10,
+    y: 20,
+    width: 120,
+    height: 80,
+    title: 'public-subnet',
+    subtitle: '10.0.1.0/24'
+  };
+  const darkSubnet = renderContainers([subnet], { palette: dark });
+  const lightSubnet = renderContainers([subnet], { palette: light });
+  assert.match(darkSubnet, /#38bdf8/);
+  assert.match(lightSubnet, /#0369a1/);
+  assert.notEqual(darkSubnet, lightSubnet);
+});
+
+test('standalone SVG export uses the active theme palette and keeps semantic colors', () => {
+  const layout = {
+    bounds: { width: 400, height: 300 },
+    containers: [],
+    edges: [{
+      id: 'e1',
+      source: 'a',
+      target: 'b',
+      label: 'security',
+      type: 'security',
+      srcPos: { x: 10, y: 10 },
+      tgtPos: { x: 120, y: 120 }
+    }],
+    nodes: [{
+      id: 'aws_s3_bucket.logs',
+      name: 'logs',
+      type: 'aws_s3_bucket',
+      action: 'create',
+      x: 20,
+      y: 20,
+      width: 180,
+      height: 72,
+      icon: { svg: '<svg viewBox="0 0 24 24"></svg>', name: 'S3', categoryColor: '#16a34a', categoryKey: 'storage', providerName: 'AWS' }
+    }]
+  };
+
+  const darkSvg = renderStandaloneSvg(layout, { theme: 'dark', title: 'Dark' });
+  const lightSvg = renderStandaloneSvg(layout, { theme: 'light', title: 'Light' });
+
+  assert.match(darkSvg, /fill="#0b1120"/);
+  assert.match(lightSvg, /fill="#f8fafc"/);
+  assert.match(darkSvg, /#38bdf8/);
+  assert.match(lightSvg, /#0284c7/);
+  assert.match(darkSvg, /#f59e0b/);
+  assert.match(lightSvg, /#f59e0b/);
+  assert.match(lightSvg, /#10b981/);
+
+  const defs = buildSvgDefs(getDiagramPalette('light'));
+  assert.match(defs, /arrowhead-active/);
+  assert.match(defs, /#0284c7/);
 });
