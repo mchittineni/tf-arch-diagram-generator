@@ -9,13 +9,14 @@ import { JSDOM } from 'jsdom';
  * the browser shows nothing if the App constructor throws, so here we assert on
  * what actually ends up in the DOM.
  */
-async function mountApp({ planResponse } = {}) {
+async function mountApp({ planResponse, matchMedia } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
     url: 'http://localhost:5173/',
     pretendToBeVisual: true
   });
 
   const { window } = dom;
+  if (matchMedia) window.matchMedia = matchMedia;
   const consoleErrors = [];
 
   global.window = window;
@@ -245,4 +246,25 @@ test('missing canvas controls are warned about without breaking initialization',
   assert.ok(warnings.some((msg) => msg.includes('btn-zoom-in')), 'missing control should be reported');
   assert.ok(document.querySelector('#main-svg'), 'diagram should still render');
   assert.ok(app.diagramCanvas, 'canvas should still initialize');
+});
+
+test('the sidebar starts closed on a phone and open on a wider screen', async () => {
+  const start = (matches) => mountApp({ matchMedia: () => ({ matches, addEventListener() {} }) });
+
+  const phone = await start(true);
+  const sidebar = phone.document.querySelector('#sidebar-container');
+  assert.ok(sidebar.classList.contains('collapsed'), 'closed on a phone');
+  phone.document.querySelector('#btn-toggle-sidebar').click();
+  assert.ok(!sidebar.classList.contains('collapsed'), 'the menu button still opens it');
+
+  const desktop = await start(false);
+  assert.ok(!desktop.document.querySelector('#sidebar-container').classList.contains('collapsed'), 'open on a wider screen');
+});
+
+test('the header buttons keep a text label when only the icon is shown', async () => {
+  const { document } = await mountApp();
+  for (const [id, label] of [['btn-import-plan', 'Import Plan'], ['btn-export-diagram', 'Export SVG']]) {
+    assert.equal(document.querySelector(`#${id} .btn-label`)?.textContent, label);
+  }
+  assert.equal(document.querySelector('#template-select').getAttribute('aria-label'), 'Choose a plan');
 });
