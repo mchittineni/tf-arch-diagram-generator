@@ -1,5 +1,7 @@
 import { buildSvgDefs, renderContainers, renderEdges, renderNodes, escapeXml, resolveDiagramTheme, getDiagramPalette } from './svgRenderer.js';
 
+const MIN_SCALE = 0.2;
+
 /**
  * Interactive Diagram Canvas: SVG viewport with pan, zoom, filtering,
  * selection and hover tooltips. All markup comes from the shared
@@ -86,11 +88,14 @@ export class DiagramCanvas {
       this.viewport.style.cursor = 'grab';
     });
 
-    // Clicking empty canvas (without panning) clears the selection.
+    // Clicking a network or subnet (without panning) selects it. Clicking it
+    // again, or clicking empty canvas, clears the selection.
     this.viewport.addEventListener('click', (e) => {
       if (this.didDrag) return;
       if (e.target.closest('.diagram-node') || e.target.closest('.diagram-edge') || e.target.closest('.control-btn')) return;
-      if (this.selectedNodeId) this.deselectNode();
+      const box = this.containerAt(e.clientX, e.clientY);
+      if (box && box.id !== this.selectedNodeId) this.selectNode(box.id);
+      else if (this.selectedNodeId) this.deselectNode();
     });
 
     this.viewport.addEventListener('wheel', (e) => {
@@ -119,8 +124,20 @@ export class DiagramCanvas {
     window.setTimeout(() => { this.viewportGroup.style.transition = ''; }, 380);
   }
 
+  /** The largest scale at which a box of the diagram is fully visible, with a 40 px margin. */
+  fitScale({ width, height }) {
+    const rect = this.viewport.getBoundingClientRect();
+    const scale = Math.min((rect.width - 80) / width, (rect.height - 80) / height);
+    return scale > 0 ? scale : 1; // the window has no usable size (yet)
+  }
+
+  /** Zooming out stops at 20%, or lower when the whole diagram needs that to fit. */
+  minScale() {
+    return this.layoutData ? Math.min(MIN_SCALE, this.fitScale(this.layoutData.bounds)) : MIN_SCALE;
+  }
+
   zoom(factor, clientX, clientY) {
-    const newScale = Math.min(Math.max(0.2, this.scale * factor), 3.0);
+    const newScale = Math.min(Math.max(this.minScale(), this.scale * factor), 3.0);
     if (newScale === this.scale) return;
 
     if (clientX !== undefined && clientY !== undefined) {
@@ -149,9 +166,7 @@ export class DiagramCanvas {
     const rect = this.viewport.getBoundingClientRect();
     const bounds = this.layoutData.bounds;
 
-    const scaleX = (rect.width - 80) / bounds.width;
-    const scaleY = (rect.height - 80) / bounds.height;
-    this.scale = Math.min(Math.max(Math.min(scaleX, scaleY), 0.25), 1.2);
+    this.scale = Math.min(this.fitScale(bounds), 1.2);
 
     this.panX = (rect.width - bounds.width * this.scale) / 2;
     this.panY = Math.max(30, (rect.height - bounds.height * this.scale) / 2);
@@ -183,7 +198,6 @@ export class DiagramCanvas {
     this.layoutData = layoutData;
     const palette = this.currentPalette();
     this.refreshDefs(palette);
-    this.containersLayer.innerHTML = renderContainers(layoutData.containers, { palette });
     this.edgesLayer.innerHTML = renderEdges(layoutData.edges, { showLabels: this.showEdgeLabels, palette });
     this.bindEdgeInteractions();
     this.renderNodeLayer();
@@ -194,7 +208,6 @@ export class DiagramCanvas {
     if (!this.layoutData) return;
     const palette = this.currentPalette();
     this.refreshDefs(palette);
-    this.containersLayer.innerHTML = renderContainers(this.layoutData.containers, { palette });
     this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels, palette });
     this.bindEdgeInteractions();
     this.renderNodeLayer();
@@ -244,14 +257,18 @@ export class DiagramCanvas {
 
   renderNodeLayer() {
     if (!this.layoutData) return;
-    this.nodesLayer.innerHTML = renderNodes(this.layoutData.nodes, {
+    const { nodes, containers } = this.layoutData;
+    const palette = this.currentPalette();
+    const state = {
       selectedNodeId: this.selectedNodeId,
       filterCategory: this.filterCategory,
       filterAction: this.filterAction,
       filterProvider: this.filterProvider,
       searchTerm: this.searchTerm,
-      palette: this.currentPalette()
-    });
+      palette
+    };
+    this.containersLayer.innerHTML = renderContainers(containers, { nodes, ...state });
+    this.nodesLayer.innerHTML = renderNodes(nodes, state);
     this.bindNodeInteractions();
   }
 
@@ -283,7 +300,8 @@ export class DiagramCanvas {
 
   /**
    * Spotlights a node's direct connections: its edges light up with directional distinction
-   * (inbound vs outbound), unrelated nodes and edges fade back. Pass null to clear.
+   * (inbound vs outbound), unrelated nodes and edges fade back. The resources inside a
+   * network or subnet stay visible with it. Pass null to clear.
    */
   highlightConnections(id) {
     const edgeEls = this.edgesLayer.querySelectorAll('.diagram-edge');
@@ -294,7 +312,8 @@ export class DiagramCanvas {
       return;
     }
 
-    const neighbors = new Set([id]);
+    const members = (this.layoutData?.nodes || []).filter(n => n.parentSubnetId === id || n.parentNetworkId === id);
+    const neighbors = new Set([id, ...members.map(n => n.id)]);
     edgeEls.forEach(el => {
       const source = el.getAttribute('data-source');
       const target = el.getAttribute('data-target');
@@ -326,10 +345,33 @@ export class DiagramCanvas {
     if (this.onNodeSelect) this.onNodeSelect(null);
   }
 
-  /** Double-click: glide the viewport to center on a node. */
-  zoomToNode(node) {
+  /** The innermost subnet or network drawn at a point of the window, if any. */
+  containerAt(clientX, clientY) {
     const rect = this.viewport.getBoundingClientRect();
-    const targetScale = Math.max(this.scale, 1.3);
+    const x = (clientX - rect.left - this.panX) / this.scale;
+    const y = (clientY - rect.top - this.panY) / this.scale;
+    const hits = (this.layoutData?.containers || []).filter(c =>
+      x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height);
+    return hits.find(c => c.type === 'subnet') || hits.find(c => c.type === 'network');
+  }
+
+  /** Glides to a resource, whether it is drawn as a card or as a box around others. */
+  zoomToResource(id) {
+    const { containers = [], nodes = [] } = this.layoutData || {};
+    const box = containers.find(c => c.id === id);
+    if (box) {
+      // A network can be larger than the window, so zoom out until all of it is visible.
+      this.zoomToNode(box, this.fitScale(box));
+      return;
+    }
+    const card = nodes.find(n => n.id === id && n.x !== undefined);
+    if (card) this.zoomToNode(card);
+  }
+
+  /** Double-click: glide the viewport to center on a node. */
+  zoomToNode(node, maxScale = Infinity) {
+    const rect = this.viewport.getBoundingClientRect();
+    const targetScale = Math.min(Math.max(this.scale, 1.3), maxScale);
     this.animated(() => {
       this.scale = targetScale;
       this.panX = rect.width / 2 - (node.x + node.width / 2) * targetScale;

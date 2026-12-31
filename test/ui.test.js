@@ -137,6 +137,47 @@ test('canvas: pan, zoom clamping, fit, reset and filters', async () => {
   assert.equal(tooltip.style.display, 'none');
 });
 
+// One VPC for every ten resources: the VPC itself, two subnets and seven instances.
+function largePlan(resources) {
+  const changes = [];
+  const add = (type, name, after) => changes.push({ address: `${type}.${name}`, type, name, change: { actions: ['create'], before: null, after } });
+  for (let v = 0; v < resources / 10; v += 1) {
+    add('aws_vpc', `v${v}`, { id: `vpc-${v}`, cidr_block: `10.${v}.0.0/16` });
+    for (const s of [0, 1]) add('aws_subnet', `v${v}_${s}`, { id: `subnet-${v}-${s}`, vpc_id: `vpc-${v}`, cidr_block: `10.${v}.${s}.0/24` });
+    for (let i = 0; i < 7; i += 1) add('aws_instance', `v${v}_${i}`, { id: `i-${v}-${i}`, subnet_id: `subnet-${v}-${i % 2}` });
+  }
+  return { resource_changes: changes };
+}
+
+test('canvas: fit to screen shows all of a large plan, and zooming out reaches the same scale', async () => {
+  const { app, document } = await mountApp();
+  const canvas = app.diagramCanvas;
+  const viewport = document.getElementById('canvas-viewport');
+  viewport.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1100, height: 836 });
+
+  for (const count of [100, 500]) {
+    app.loadPlan(largePlan(count));
+    const { bounds, nodes } = canvas.layoutData;
+    assert.equal(nodes.length + canvas.layoutData.containers.length >= count, true, 'the whole plan is drawn');
+    canvas.fitToScreen();
+    const fitted = canvas.scale;
+    assert.ok(fitted < 0.2, `${count} resources need less than the usual limit`);
+    assert.ok(canvas.panX >= 0 && canvas.panX + bounds.width * fitted <= 1100, `${count} resources fit the width`);
+    assert.ok(canvas.panY >= 0 && canvas.panY + bounds.height * fitted <= 836, `${count} resources fit the height`);
+
+    canvas.resetZoom();
+    for (let i = 0; i < 40; i += 1) canvas.zoom(0.8);
+    assert.equal(canvas.scale, fitted, 'zooming out by hand reaches the same scale and stops there');
+  }
+
+  // A plan that fits at a normal size keeps the 120% and 20% limits.
+  app.loadPlan(subnetDestroyPlan());
+  canvas.fitToScreen();
+  assert.equal(canvas.scale, 1.2);
+  for (let i = 0; i < 40; i += 1) canvas.zoom(0.8);
+  assert.equal(canvas.scale, 0.2);
+});
+
 test('canvas: connection spotlight, keyboard shortcuts and zoom-to-node', async () => {
   const { app, window, document } = await mountApp();
   const canvas = app.diagramCanvas;
@@ -198,6 +239,71 @@ test('canvas: connection spotlight, keyboard shortcuts and zoom-to-node', async 
   assert.ok(canvas.scale >= 1.3, 'double-click should zoom in on the node');
   assert.ok(Number.isFinite(canvas.panX) && Number.isFinite(canvas.panY));
   assert.ok(layoutNode, 'the node exists in the layout');
+});
+
+// The plan from the issue: only subnet `a` changes.
+function subnetDestroyPlan() {
+  const resource = (address, actions, attrs) => {
+    const [type, name] = address.split('.');
+    const deleted = actions[0] === 'delete';
+    return { address, type, name, change: { actions, before: attrs, after: deleted ? null : attrs } };
+  };
+  return {
+    resource_changes: [
+      resource('aws_vpc.main', ['no-op'], { id: 'vpc-1', cidr_block: '10.0.0.0/16' }),
+      resource('aws_subnet.a', ['delete'], { id: 'subnet-a', vpc_id: 'vpc-1', cidr_block: '10.0.1.0/24' }),
+      resource('aws_subnet.b', ['no-op'], { id: 'subnet-b', vpc_id: 'vpc-1', cidr_block: '10.0.2.0/24' }),
+      resource('aws_instance.web', ['no-op'], { id: 'i-1', subnet_id: 'subnet-b' })
+    ]
+  };
+}
+
+test('canvas: filters, search and selection reach networks and subnets', async () => {
+  const { app, window, document } = await mountApp();
+  app.loadPlan(subnetDestroyPlan());
+  const canvas = app.diagramCanvas;
+  const viewport = document.getElementById('canvas-viewport');
+  viewport.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 });
+  const drawn = id => document.querySelector(`#diagram-mount [data-id="${id}"]`);
+  const faded = () => ['aws_vpc.main', 'aws_subnet.a', 'aws_subnet.b', 'aws_instance.web']
+    .filter(id => drawn(id).getAttribute('opacity') === '0.2');
+
+  assert.deepEqual(faded(), []);
+  document.querySelector('.action-filter-btn[data-action="delete"]').dispatchEvent(mouse(window, 'click'));
+  assert.deepEqual(faded(), ['aws_vpc.main', 'aws_subnet.b', 'aws_instance.web'], 'only the destroyed subnet stands out');
+  canvas.setFilterAction('all');
+  canvas.setSearchTerm('aws_subnet.b');
+  assert.deepEqual(faded(), ['aws_vpc.main', 'aws_subnet.a', 'aws_instance.web']);
+  canvas.setSearchTerm('');
+
+  // The sidebar marks the box and moves the diagram so that all of it is visible.
+  for (const id of ['aws_subnet.b', 'aws_vpc.main']) {
+    canvas.resetZoom();
+    document.querySelector(`.resource-tree-item[data-id="${id}"]`).dispatchEvent(mouse(window, 'click'));
+    assert.ok(drawn(id).classList.contains('selected'), `${id} is marked`);
+    assert.equal(document.querySelectorAll('#containers-layer .selected').length, 1);
+    assert.ok(!drawn('aws_instance.web').classList.contains('dim'), 'the resources inside stay visible');
+    const box = canvas.layoutData.containers.find(c => c.id === id);
+    const left = canvas.panX + box.x * canvas.scale;
+    const top = canvas.panY + box.y * canvas.scale;
+    assert.ok(left >= 0 && left + box.width * canvas.scale <= 1000, `${id} fits the width`);
+    assert.ok(top >= 0 && top + box.height * canvas.scale <= 700, `${id} fits the height`);
+  }
+  canvas.deselectNode();
+
+  // A click selects the innermost box. A second click on it, or a drag, does not.
+  canvas.resetZoom();
+  const clickCorner = id => {
+    const box = canvas.layoutData.containers.find(c => c.id === id);
+    viewport.dispatchEvent(mouse(window, 'click', { clientX: canvas.panX + box.x + 3, clientY: canvas.panY + box.y + 3 }));
+    return canvas.selectedNodeId;
+  };
+  assert.equal(clickCorner('aws_subnet.a'), 'aws_subnet.a');
+  assert.equal(document.getElementById('inspector-container').classList.contains('hidden'), false);
+  assert.equal(clickCorner('aws_vpc.main'), 'aws_vpc.main');
+  assert.equal(clickCorner('aws_vpc.main'), null);
+  canvas.didDrag = true;
+  assert.equal(clickCorner('aws_subnet.a'), null);
 });
 
 test('navbar and sidebar callbacks drive the app', async () => {

@@ -229,15 +229,42 @@ export function buildSvgDefs(palette = DIAGRAM_THEMES.dark) {
 export const DIAGRAM_STYLE = buildDiagramStyle(DIAGRAM_THEMES.dark);
 export const SVG_DEFS = buildSvgDefs(DIAGRAM_THEMES.dark);
 
+/**
+ * Renders the boxes around resources. Networks and subnets are resources too, so
+ * like `renderNodes` this takes the canvas state, plus the `nodes` to filter by.
+ */
 export function renderContainers(containers = [], options = {}) {
   const palette = options.palette || getDiagramPalette(options.theme);
+  const nodes = options.nodes || [];
+  const nodesById = new Map(nodes.map(node => [node.id, node]));
   return containers.map(c => {
     if (c.type === 'cloud') return renderCloudBand(c, palette);
-    if (c.type === 'network') return renderNetwork(c, palette);
     if (c.type === 'zone') return renderZone(c, palette);
-    if (c.type === 'subnet') return renderSubnet(c, palette);
+
+    const node = nodesById.get(c.id);
+    const look = {
+      isSelected: options.selectedNodeId === c.id,
+      isDimmed: Boolean(node) && !matchesFilters(node, options)
+    };
+    if (c.type === 'network') return renderNetwork(c, look, palette);
+    if (c.type === 'subnet') return renderSubnet(c, look, palette);
     return '';
   }).join('');
+}
+
+/** Whether a resource passes the filters and the search of the interactive canvas. */
+function matchesFilters(node, { filterCategory = 'all', filterAction = 'all', filterProvider = 'all', searchTerm = '' } = {}) {
+  const needle = String(searchTerm).trim().toLowerCase();
+  return (filterCategory === 'all' || node.icon.categoryKey === filterCategory) &&
+    (filterAction === 'all' || node.action === filterAction) &&
+    (filterProvider === 'all' || node.providerId === filterProvider) &&
+    (!needle || [node.name, node.type, node.address].some(text => String(text).toLowerCase().includes(needle)));
+}
+
+/** The round `+`, `~`, `-` or `•` mark that tells what the plan does to a resource. */
+function actionBadge(action, cx, cy) {
+  return `<circle cx="${cx}" cy="${cy}" r="7" fill="${ACTION_COLORS[action] || ACTION_COLORS.noop}" />
+        <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" fill="#fff" font-size="10" font-weight="bold">${ACTION_SYMBOLS[action] || '•'}</text>`;
 }
 
 function renderCloudBand(c, palette = DIAGRAM_THEMES.dark) {
@@ -254,17 +281,18 @@ function renderCloudBand(c, palette = DIAGRAM_THEMES.dark) {
   `;
 }
 
-function renderNetwork(c, palette = DIAGRAM_THEMES.dark) {
+function renderNetwork(c, { isSelected, isDimmed } = {}, palette = DIAGRAM_THEMES.dark) {
   const accent = c.accentColor || '#8c4fff';
   const actionColor = ACTION_COLORS[c.action] || accent;
   return `
-    <g class="container-network" data-id="${escapeXml(c.id)}">
+    <g class="container-network${isSelected ? ' selected' : ''}" data-id="${escapeXml(c.id)}"${isDimmed ? ' opacity="0.2"' : ''}>
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="12"
-        fill="${hexToRgba(accent, 0.04)}" stroke="${actionColor}" stroke-width="2" stroke-dasharray="6 3" />
+        fill="${hexToRgba(accent, 0.04)}" stroke="${isSelected ? palette.interactive : actionColor}" stroke-width="${isSelected ? 3 : 2}" stroke-dasharray="6 3" />
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="32" rx="12" fill="${hexToRgba(accent, 0.15)}" />
       <text x="${c.x + 16}" y="${c.y + 20}" fill="${palette.containerText}" font-size="12" font-weight="700" font-family="${FONT_SANS}">
         ${escapeXml(c.title)}${c.subtitle ? `<tspan fill="${palette.containerSubtitle}" font-weight="400"> (${escapeXml(c.subtitle)})</tspan>` : ''}
       </text>
+      ${actionBadge(c.action, c.x + c.width - 18, c.y + 16)}
     </g>
   `;
 }
@@ -281,18 +309,22 @@ function renderZone(c, palette = DIAGRAM_THEMES.dark) {
   `;
 }
 
-function renderSubnet(c, palette = DIAGRAM_THEMES.dark) {
+function renderSubnet(c, { isSelected, isDimmed } = {}, palette = DIAGRAM_THEMES.dark) {
   const isPublic = c.tier === 'public';
-  const stroke = isPublic ? palette.subnetPublicStroke : palette.subnetPrivateStroke;
+  const isChanged = c.action !== 'noop' && Boolean(ACTION_COLORS[c.action]);
+  let stroke = isPublic ? palette.subnetPublicStroke : palette.subnetPrivateStroke;
+  if (isChanged) stroke = hexToRgba(ACTION_COLORS[c.action], 0.7);
+  if (isSelected) stroke = palette.interactive;
   const fill = isPublic ? palette.subnetPublicFill : palette.subnetPrivateFill;
   return `
-    <g class="container-subnet" data-id="${escapeXml(c.id)}">
+    <g class="container-subnet${isSelected ? ' selected' : ''}" data-id="${escapeXml(c.id)}"${isDimmed ? ' opacity="0.2"' : ''}>
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="6"
-        fill="${fill}" stroke="${stroke}" stroke-width="1.5" />
+        fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? 2.5 : 1.5}" />
       <text x="${c.x + 10}" y="${c.y + 16}" fill="${isPublic ? palette.subnetPublicText : palette.nodeMuted}" font-size="10" font-weight="600" font-family="${FONT_SANS}">
         ${c.tier ? `${c.tier} · ` : ''}${escapeXml(truncate(c.title, 30))}
       </text>
       ${c.subtitle ? `<text x="${c.x + 10}" y="${c.y + 30}" fill="${palette.nodeSubtle}" font-size="9" font-family="${FONT_MONO}">${escapeXml(c.subtitle)}</text>` : ''}
+      ${actionBadge(c.action, c.x + c.width - 14, c.y + 28)}
     </g>
   `;
 }
@@ -382,25 +414,15 @@ export function renderEdges(edges = [], state = {}) {
  * (selection + filters); the CLI renderer passes nothing.
  */
 export function renderNodes(nodes = [], state = {}) {
-  const { selectedNodeId = null, filterCategory = 'all', filterAction = 'all', filterProvider = 'all', searchTerm = '', palette = getDiagramPalette(state.theme) } = state;
-  const needle = searchTerm.trim().toLowerCase();
+  const { selectedNodeId = null, palette = getDiagramPalette(state.theme) } = state;
 
   return nodes.map(node => {
     if (node.renderedAsContainer) return '';
     if (node.x === undefined || node.y === undefined) return '';
 
-    const matchesCategory = filterCategory === 'all' || node.icon.categoryKey === filterCategory;
-    const matchesAction = filterAction === 'all' || node.action === filterAction;
-    const matchesProvider = filterProvider === 'all' || node.providerId === filterProvider;
-    const matchesSearch = !needle ||
-      node.name.toLowerCase().includes(needle) ||
-      node.type.toLowerCase().includes(needle) ||
-      node.address.toLowerCase().includes(needle);
-
-    const isDimmed = !(matchesCategory && matchesAction && matchesProvider && matchesSearch);
+    const isDimmed = !matchesFilters(node, state);
     const isSelected = selectedNodeId === node.id;
     const actionColor = ACTION_COLORS[node.action] || ACTION_COLORS.noop;
-    const actionSymbol = ACTION_SYMBOLS[node.action] || '•';
 
     // Official GCP/Azure glyphs are designed for light surfaces, so they get a
     // light tile behind them; AWS icons carry their own gradient square.
@@ -423,8 +445,7 @@ export function renderNodes(nodes = [], state = {}) {
               stroke="${isSelected ? palette.interactive : hexToRgba(actionColor, 0.5)}"
               stroke-width="${isSelected ? 2.5 : 1.5}"
               filter="${isSelected ? 'url(#node-glow)' : (palette.name === 'light' ? 'url(#node-shadow-light)' : 'url(#node-shadow)')}"/>
-        <circle cx="${node.width - 14}" cy="14" r="7" fill="${actionColor}" />
-        <text x="${node.width - 14}" y="17.5" text-anchor="middle" fill="#fff" font-size="10" font-weight="bold">${actionSymbol}</text>
+        ${actionBadge(node.action, node.width - 14, 14)}
         ${tile}
         <g transform="translate(${iconX}, ${(node.height - iconSize) / 2})">${embedIcon(node.icon.svg, iconSize)}</g>
         <g transform="translate(56, 26)">
@@ -547,6 +568,33 @@ function fitHeading(value, availableWidth) {
   return title;
 }
 
+// Count nodes, not visible cards: networks and subnets rendered as containers
+// are still Terraform resources, whereas cloud/zone boxes are not.
+function describeDiagram(nodes, containers) {
+  const networks = containers.filter(container => container.type === 'network').length;
+  const counts = { create: 0, update: 0, delete: 0, noop: 0 };
+  const changes = { delete: [], create: [], update: [] };
+  for (const node of nodes) {
+    const action = Object.hasOwn(counts, node.action) ? node.action : 'noop';
+    counts[action] += 1;
+    if (action !== 'noop' && changes[action].length < 20) {
+      changes[action].push(node.address ?? node.name ?? node.id);
+    }
+  }
+  const summary = `${nodes.length} resource${nodes.length === 1 ? '' : 's'} in ${networks} network${networks === 1 ? '' : 's'}. ` +
+    `${counts.create} to create, ${counts.update} to update, ${counts.delete} to destroy, ${counts.noop} unchanged.`;
+  const parts = [];
+  let remaining = 20;
+  for (const [action, label] of [['delete', 'Destroy'], ['create', 'Create'], ['update', 'Update']]) {
+    const addresses = changes[action].slice(0, remaining);
+    if (addresses.length) parts.push(`${label}: ${addresses.join(', ')}`);
+    remaining -= addresses.length;
+  }
+  const more = counts.delete + counts.create + counts.update - (20 - remaining);
+  if (more > 0) parts.push(`and ${more} more`);
+  return parts.length ? `${summary} ${parts.join('; ')}.` : summary;
+}
+
 export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', background, legend = true, theme = 'dark' } = {}) {
   const palette = getDiagramPalette(theme);
   const bg = background ?? palette.background;
@@ -560,18 +608,30 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
   const height = bounds.height + legendExtraHeight;
   const legendStartY = bounds.height + 24;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}">
-  <title>${escapeXml(title)}</title>
+  const escapedTitle = escapeXml(title);
+  const description = escapeXml(describeDiagram(nodes, containers));
+  const body = `
   ${buildSvgDefs(palette)}
   <rect width="${width}" height="${height}" fill="${bg}"/>
   <text x="${padding}" y="36" fill="${palette.titleText}" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>
   <g transform="translate(0, 26)">
-    <g class="containers-layer">${renderContainers(containers, { palette })}</g>
+    <g class="containers-layer">${renderContainers(containers, { palette, nodes })}</g>
     <g class="edges-layer">${renderEdges(edges, { palette })}</g>
     <g class="nodes-layer">${renderNodes(nodes, { palette })}</g>
   </g>
   ${legendLayout.rows > 0 ? renderLegend(legendLayout.placed, legendStartY, rowHeight, palette) : ''}
 </svg>`;
+  // Hash the rendered content (including the accessible text), not the
+  // input object or a random value, so independent exports are reproducible.
+  // FNV-1a over UTF-8 is synchronous in both Node and browsers.
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(JSON.stringify([escapedTitle, description, width, height, body]))) {
+    hash = Math.imul(hash ^ byte, 0x01000193);
+  }
+  const prefix = `tfarch-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapedTitle}" aria-labelledby="${prefix}-title" aria-describedby="${prefix}-desc">
+  <title id="${prefix}-title">${escapedTitle}</title>
+  <desc id="${prefix}-desc">${description}</desc>${body}`;
 }
 
 function renderLegend(placed, startY, rowHeight, palette = DIAGRAM_THEMES.dark) {
