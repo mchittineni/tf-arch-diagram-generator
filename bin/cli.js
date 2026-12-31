@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 import { parseTerraformPlan, MAX_EDGES } from '../src/parser/tfPlanParser.js';
+import { planForViewer } from '../src/parser/sensitiveValues.js';
 import { computeArchitectureLayout } from '../src/canvas/layoutEngine.js';
 import { renderStandaloneSvg } from '../src/canvas/svgRenderer.js';
 
@@ -404,7 +405,7 @@ function commandServe(positionals, options) {
     const { parsed } = buildDiagram(plan, 'serve');
     const payload = JSON.stringify({
       title: planTitle,
-      plan,
+      plan: planForViewer(plan),
       ...(stat ? { updatedAt: stat.mtime.toISOString() } : {})
     });
     return {
