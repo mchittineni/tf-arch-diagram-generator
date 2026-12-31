@@ -244,7 +244,7 @@ Each cloud lives in `src/providers/<id>/`: an icon set plus a definition declari
 
 ## Privacy
 
-Plans are processed entirely on your machine. There are no runtime dependencies, no telemetry and no network calls; `tf-arch serve` binds to `127.0.0.1` and rejects requests with an unexpected Host header. The hosted page's only remote request is to Google Fonts. Plan content is treated as untrusted throughout — names, tags and attribute values are escaped before reaching HTML or SVG. Terraform plans routinely contain sensitive values — read [SECURITY.md](SECURITY.md) for the full hardening list before sharing a plan or an exported diagram.
+Plans are processed entirely on your machine. There are no runtime dependencies, no telemetry and no network calls; `tf-arch serve` binds to `127.0.0.1` and rejects requests with an unexpected Host header. Values that Terraform marks as sensitive are hidden in the viewer. The hosted page's only remote request is to Google Fonts. Plan content is treated as untrusted throughout — names, tags and attribute values are escaped before reaching HTML or SVG. Terraform plans routinely contain sensitive values — read [SECURITY.md](SECURITY.md) for the full hardening list before sharing a plan or an exported diagram.
 
 ## Official icon sets
 
