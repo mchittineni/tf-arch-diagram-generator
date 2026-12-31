@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { planWithSecrets } from './fixtures/planWithSecrets.js';
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'bin', 'cli.js');
 const examplePlan = path.join(root, 'examples', 'aws-eks.plan.json');
@@ -22,9 +24,9 @@ const distDir = path.join(root, 'dist');
 
 const PORT = 5710 + (process.pid % 200); // avoid collisions across runners
 
-function startServer(extraArgs = [], port = PORT) {
+function startServer(extraArgs = [], port = PORT, plan = examplePlan) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, 'serve', examplePlan, '--port', String(port), ...extraArgs], {
+    const child = spawn(process.execPath, [cli, 'serve', plan, '--port', String(port), ...extraArgs], {
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';
@@ -312,6 +314,25 @@ test('tf-arch serve reports a port conflict instead of crashing with a stack', a
   assert.equal(result.code, 1);
   assert.match(result.err, /already in use/);
   assert.doesNotMatch(result.err, /at Server/, 'no raw stack trace');
+});
+
+test('tf-arch serve leaves sensitive values out of /plan.json', async (t) => {
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    t.skip('dist/ not built');
+    return;
+  }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-arch-sensitive-'));
+  const planFile = path.join(tmpDir, 'db.json');
+  fs.writeFileSync(planFile, JSON.stringify(planWithSecrets()));
+  const { child, port } = await startServer([], 0, planFile);
+  t.after(async () => {
+    await stopServer(child);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const body = await (await fetch(`http://127.0.0.1:${port}/plan.json`)).text();
+  assert.doesNotMatch(body, /Secret-/);
+  assert.match(body, /db\.t3\.medium/, 'other values are still there');
 });
 
 test('tf-arch serve reloads modified plan files and survives invalid or missing files', async (t) => {

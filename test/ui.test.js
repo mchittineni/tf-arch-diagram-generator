@@ -594,6 +594,48 @@ test('inspector renders update diffs, deletions and value formatting', async () 
   assert.ok(document.getElementById('inspector-container').classList.contains('hidden'));
 });
 
+test('inspector hides the values Terraform marks as sensitive', async () => {
+  const { app, document } = await mountApp();
+  app.loadPlan({
+    resource_changes: [{
+      address: 'aws_db_instance.main',
+      type: 'aws_db_instance',
+      name: 'main',
+      change: {
+        actions: ['update'],
+        before: { password: 'OldSecret-123', api_key: 'SameSecret-1', port: 5432, login: [{ user: 'app', pass: 'OldSecret-9' }], tags: { Env: 'prod', Token: 'TagSecret-1' } },
+        after: { password: 'NewSecret-456', api_key: 'SameSecret-1', port: 5433, login: [{ user: 'app', pass: 'NewSecret-9' }], tags: { Env: 'prod', Token: 'TagSecret-1' } },
+        before_sensitive: { password: true, api_key: true, login: [{ pass: true }], tags: { Token: true } },
+        after_sensitive: { password: true, api_key: true, login: [{ pass: true }], tags: { Token: true } }
+      }
+    }, {
+      address: 'aws_sqs_queue.jobs',
+      type: 'aws_sqs_queue',
+      name: 'jobs',
+      change: { actions: ['create'], before: null, after: { tags: { Token: 'TagSecret-2' } }, after_sensitive: { tags: true } }
+    }]
+  }, 'Plan', 'custom');
+
+  const container = document.getElementById('inspector-container');
+  const row = key => [...container.querySelectorAll('.attr-name')]
+    .find(cell => cell.textContent === key).closest('tr');
+  const text = key => row(key).cells[1].textContent.trim().replace(/\s+/g, ' ');
+
+  app.inspector.show(app.parsedPlan.nodes[0]);
+  assert.doesNotMatch(container.innerHTML, /Secret-/);
+  assert.equal(text('password'), '(sensitive value) ➔ (sensitive value, changed)');
+  assert.equal(row('password').className, 'diff-changed');
+  assert.equal(text('api_key'), '(sensitive value)');
+  assert.equal(row('api_key').className, '');
+  assert.equal(text('port'), '5432 ➔ 5433');
+  assert.match(text('login'), /"user":"app","pass":"\(sensitive value\)"/, 'only the marked part of a block is hidden');
+  assert.match(container.textContent, /Env:\s*prod\s*Token:\s*\(sensitive value\)/);
+
+  app.inspector.show(app.parsedPlan.nodes[1]);
+  assert.doesNotMatch(container.innerHTML, /Secret-/);
+  assert.doesNotMatch(container.textContent, /No tags defined/);
+});
+
 test('a bad plan is rejected inline in the import dialog without tearing down the shell', async () => {
   const { app, window } = await mountApp();
   const { document } = window;

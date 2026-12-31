@@ -1,5 +1,6 @@
 import { getProvider } from '../providers/index.js';
 import { escapeXml } from '../canvas/svgRenderer.js';
+import { isHiddenValue } from '../parser/sensitiveValues.js';
 
 /**
  * Resource Inspector Drawer.
@@ -106,6 +107,8 @@ export class ResourceInspector {
           <span style="color:var(--text-primary); font-weight:500;">${escapeXml(typeof v === 'object' ? JSON.stringify(v) : v)}</span>
         </div>
       `).join('');
+    } else if (isHiddenValue(n.tags)) {
+      tagsHtml = `<span style="font-size:11px;">${escapeXml(n.tags)}</span>`;
     } else {
       tagsHtml = `<span style="font-size:11px; color:var(--text-muted); font-style:italic;">No ${terms.tags.toLowerCase()} defined</span>`;
     }

@@ -4,6 +4,7 @@ import {
   getProvider,
   readFirstAttr
 } from '../providers/index.js';
+import { hideInChange, hideInState, isHiddenValue } from './sensitiveValues.js';
 
 /**
  * Parses Terraform Plan JSON (`terraform show -json tfplan`) or planned-state
@@ -12,6 +13,9 @@ import {
  * Resources from AWS, Google Cloud and Azure can appear in the same plan; each
  * resource is resolved through its own provider definition, so multi-cloud
  * plans render as multiple network hierarchies in one diagram.
+ *
+ * Values that Terraform marks as sensitive are hidden first, so no node, label
+ * or link can show them. `raw` is the plan as it was given.
  */
 export function parseTerraformPlan(planData) {
   let json = planData;
@@ -42,6 +46,7 @@ export function parseTerraformPlan(planData) {
     else if (actions.includes('delete')) action = 'delete';
     else if (actions.includes('update')) action = 'update';
 
+    const change = hideInChange(rc.change);
     const type = typeof rc.type === 'string' && rc.type ? rc.type : 'unknown';
     const address = typeof rc.address === 'string' && rc.address
       ? rc.address
@@ -57,9 +62,9 @@ export function parseTerraformPlan(planData) {
       type,
       providerNameRaw: rc.provider_name,
       action,
-      before: rc.change?.before || {},
-      after: rc.change?.after || {},
-      afterUnknown: rc.change?.after_unknown || {},
+      before: change?.before || {},
+      after: change?.after || {},
+      afterUnknown: change?.after_unknown || {},
       module: rc.module_address || null
     }));
     stats[action] += 1;
@@ -77,7 +82,7 @@ export function parseTerraformPlan(planData) {
         providerNameRaw: r.provider_name,
         action: 'create',
         before: {},
-        after: r.values || {},
+        after: hideInState(r).values || {},
         module: r.module_address || null
       }));
       stats.create += 1;
@@ -338,8 +343,9 @@ function findParent(node, ref, container) {
   return null;
 }
 
+/** A hidden value says nothing about a resource, and two of them are not the same id. */
 function stringifyRef(value) {
-  if (value === undefined || value === null) return null;
+  if (value === undefined || value === null || isHiddenValue(value)) return null;
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   return null;
 }
@@ -383,7 +389,7 @@ function buildReferenceIndex(nodes) {
  * only shares its name with the value is meant.
  */
 function findReferenced(index, ref, acceptsName = () => true) {
-  if (!ref) return [];
+  if (!ref || isHiddenValue(ref)) return [];
   const value = String(ref).toLowerCase();
   const byId = index.ids.get(value);
   if (byId) return [...byId];

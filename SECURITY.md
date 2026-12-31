@@ -20,7 +20,9 @@ You can expect an initial response within 7 days.
 
 This is the part most likely to bite users, so it is worth stating plainly:
 
-- **Terraform plan JSON frequently contains sensitive values** — account ids, private CIDR ranges, connection strings, and any attribute your providers do not mark as sensitive.
+- **Terraform plan JSON frequently contains sensitive values** — account ids, private CIDR ranges, connection strings and passwords. It holds them in clear text, including the ones Terraform prints as `(sensitive value)`.
+- **Values marked as sensitive are hidden.** The viewer shows `(sensitive value)` instead, and `tf-arch serve` leaves them out of `/plan.json`. This relies on the marks in the plan: a secret in an attribute that neither your provider nor your configuration marks as sensitive is still shown.
+- **The plan file itself does not change.** It still contains every value, so do not share it.
 - The web viewer and the `tf-arch render` command process plans **entirely locally**. Nothing is uploaded, and the project has no network calls and no runtime dependencies. The only remote request the hosted page makes is to Google Fonts for typography.
 - `tf-arch serve` binds to `127.0.0.1` by default. If you override `--host`, you are exposing your plan to that network — do so deliberately; the CLI prints a warning when it binds anywhere else.
 - The pip package runs whatever `node` it finds on `PATH`, or the binary named by `TF_ARCH_NODE`. Treat that variable like `PATH` itself: a poisoned value executes attacker code with your privileges.
