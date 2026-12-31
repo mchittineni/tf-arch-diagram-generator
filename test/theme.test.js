@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { applyTheme, getStoredTheme, initTheme, normalizeTheme, storeTheme, THEME_STORAGE_KEY, toggleTheme } from '../src/theme.js';
+import { applyTheme, getStoredTheme, normalizeTheme, storeTheme, THEME_STORAGE_KEY, toggleTheme } from '../src/theme.js';
 import { buildSvgDefs, getDiagramPalette, renderContainers, renderEdges, renderStandaloneSvg } from '../src/canvas/svgRenderer.js';
 
 function makeDom() {
@@ -56,10 +56,32 @@ test('theme helpers normalize, store and apply theme', () => {
 
   assert.equal(toggleTheme('dark'), 'light');
   assert.equal(toggleTheme('light'), 'dark');
+});
 
-  storage.setItem(THEME_STORAGE_KEY, 'light');
-  assert.equal(initTheme(), 'light');
-  assert.equal(dom.window.document.documentElement.dataset.theme, 'light');
+test('theme helpers tolerate blocked localStorage access', () => {
+  const blockedWindow = {};
+  Object.defineProperty(blockedWindow, 'localStorage', {
+    get() { throw new Error('Denied'); }
+  });
+
+  const previousWindow = global.window;
+  const previousDocument = global.document;
+  try {
+    global.window = blockedWindow;
+    global.document = undefined;
+    assert.equal(getStoredTheme(), 'dark');
+    assert.equal(storeTheme('light'), 'light');
+  } finally {
+    global.window = previousWindow;
+    global.document = previousDocument;
+  }
+
+  const blockedStorage = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); }
+  };
+  assert.equal(getStoredTheme(blockedStorage), 'dark');
+  assert.equal(storeTheme('dark', blockedStorage), 'dark');
 });
 
 test('app renders a theme toggle and persists the selected theme', async () => {

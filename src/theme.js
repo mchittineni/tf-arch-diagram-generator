@@ -6,9 +6,10 @@ export function normalizeTheme(value) {
   return value === LIGHT_THEME ? LIGHT_THEME : DARK_THEME;
 }
 
-export function getStoredTheme(storage = globalThis.localStorage) {
+export function getStoredTheme(storage) {
   try {
-    return normalizeTheme(storage?.getItem(THEME_STORAGE_KEY));
+    const resolvedStorage = storage ?? globalThis.window?.localStorage;
+    return normalizeTheme(resolvedStorage?.getItem(THEME_STORAGE_KEY));
   } catch {
     return DARK_THEME;
   }
@@ -22,20 +23,15 @@ export function applyTheme(theme, root = globalThis.document?.documentElement) {
   return next;
 }
 
-export function storeTheme(theme, storage = globalThis.localStorage) {
+export function storeTheme(theme, storage) {
   const next = normalizeTheme(theme);
   try {
-    storage?.setItem(THEME_STORAGE_KEY, next);
+    const resolvedStorage = storage ?? globalThis.window?.localStorage;
+    resolvedStorage?.setItem(THEME_STORAGE_KEY, next);
   } catch {
     // Ignore storage failures (private mode / denied storage).
   }
   return next;
-}
-
-export function initTheme() {
-  const theme = getStoredTheme();
-  applyTheme(theme);
-  return theme;
 }
 
 export function toggleTheme(currentTheme) {
