@@ -1,4 +1,4 @@
-import { SVG_DEFS, renderContainers, renderEdges, renderNodes, escapeXml } from './svgRenderer.js';
+import { buildSvgDefs, renderContainers, renderEdges, renderNodes, escapeXml, resolveDiagramTheme, getDiagramPalette } from './svgRenderer.js';
 
 const MIN_SCALE = 0.2;
 
@@ -41,7 +41,7 @@ export class DiagramCanvas {
     this.container.innerHTML = `
       <div class="canvas-wrapper" id="canvas-viewport">
         <svg id="main-svg" class="canvas-svg" xmlns="http://www.w3.org/2000/svg">
-          ${SVG_DEFS}
+          <g id="diagram-defs"></g>
           <g id="viewport-group" transform="translate(40, 40) scale(1)">
             <g id="containers-layer"></g>
             <g id="edges-layer"></g>
@@ -52,12 +52,14 @@ export class DiagramCanvas {
       </div>
     `;
 
+    this.defsContainer = document.getElementById('diagram-defs');
     this.viewportGroup = document.getElementById('viewport-group');
     this.containersLayer = document.getElementById('containers-layer');
     this.edgesLayer = document.getElementById('edges-layer');
     this.nodesLayer = document.getElementById('nodes-layer');
     this.tooltip = document.getElementById('canvas-tooltip');
     this.viewport = document.getElementById('canvas-viewport');
+    this.refreshDefs(this.currentPalette());
   }
 
   bindEvents() {
@@ -184,18 +186,37 @@ export class DiagramCanvas {
     if (zoomDisplay) zoomDisplay.textContent = `${Math.round(this.scale * 100)}%`;
   }
 
+  currentPalette() {
+    return getDiagramPalette(resolveDiagramTheme());
+  }
+
+  refreshDefs(palette = this.currentPalette()) {
+    if (this.defsContainer) this.defsContainer.innerHTML = buildSvgDefs(palette);
+  }
+
   render(layoutData) {
     this.layoutData = layoutData;
-    this.edgesLayer.innerHTML = renderEdges(layoutData.edges, { showLabels: this.showEdgeLabels });
+    const palette = this.currentPalette();
+    this.refreshDefs(palette);
+    this.edgesLayer.innerHTML = renderEdges(layoutData.edges, { showLabels: this.showEdgeLabels, palette });
     this.bindEdgeInteractions();
     this.renderNodeLayer();
     this.notifyZoomChange();
   }
 
+  refreshTheme() {
+    if (!this.layoutData) return;
+    const palette = this.currentPalette();
+    this.refreshDefs(palette);
+    this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels, palette });
+    this.bindEdgeInteractions();
+    this.renderNodeLayer();
+  }
+
   toggleEdgeLabels(show) {
     this.showEdgeLabels = typeof show === 'boolean' ? show : !this.showEdgeLabels;
     if (this.layoutData) {
-      this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels });
+      this.edgesLayer.innerHTML = renderEdges(this.layoutData.edges, { showLabels: this.showEdgeLabels, palette: this.currentPalette() });
       this.bindEdgeInteractions();
       this.highlightConnections(this.selectedNodeId);
     }
@@ -227,9 +248,9 @@ export class DiagramCanvas {
     this.tooltip.style.top = `${e.clientY - rect.top + 15}px`;
     const rel = edge.relation ? edge.relation.toUpperCase() : 'CONNECTS TO';
     this.tooltip.innerHTML = `
-      <div style="font-weight:700; color:#38bdf8; margin-bottom:2px;">${escapeXml(edge.label || rel)}</div>
-      <div style="color:#94a3b8; font-size:10px; font-family:'JetBrains Mono';">${escapeXml(edge.source)} ➔ ${escapeXml(edge.target)}</div>
-      <div style="margin-top:4px; font-size:10px; color:#cbd5e1;">Relationship: <span style="font-weight:600; color:#a5b4fc;">${escapeXml(edge.relation || 'dependency')}</span></div>
+      <div style="font-weight:700; color:var(--text-accent); margin-bottom:2px;">${escapeXml(edge.label || rel)}</div>
+      <div style="color:var(--text-secondary); font-size:10px; font-family:'JetBrains Mono';">${escapeXml(edge.source)} ➔ ${escapeXml(edge.target)}</div>
+      <div style="margin-top:4px; font-size:10px; color:var(--text-secondary);">Relationship: <span style="font-weight:600; color:var(--module-accent);">${escapeXml(edge.relation || 'dependency')}</span></div>
     `;
     this.tooltip.style.display = 'block';
   }
@@ -237,12 +258,14 @@ export class DiagramCanvas {
   renderNodeLayer() {
     if (!this.layoutData) return;
     const { nodes, containers } = this.layoutData;
+    const palette = this.currentPalette();
     const state = {
       selectedNodeId: this.selectedNodeId,
       filterCategory: this.filterCategory,
       filterAction: this.filterAction,
       filterProvider: this.filterProvider,
-      searchTerm: this.searchTerm
+      searchTerm: this.searchTerm,
+      palette
     };
     this.containersLayer.innerHTML = renderContainers(containers, { nodes, ...state });
     this.nodesLayer.innerHTML = renderNodes(nodes, state);
@@ -364,10 +387,10 @@ export class DiagramCanvas {
     this.tooltip.style.top = `${e.clientY - rect.top + 15}px`;
     this.tooltip.innerHTML = `
       <div style="font-weight:700; color:${escapeXml(node.icon.categoryColor)}; margin-bottom:2px;">${escapeXml(node.displayName || node.name)}</div>
-      <div style="color:#94a3b8; font-size:10px; font-family:'JetBrains Mono';">${escapeXml(node.type)}</div>
-      <div style="margin-top:4px; font-size:10px;">
+      <div style="color:var(--text-secondary); font-size:10px; font-family:'JetBrains Mono';">${escapeXml(node.type)}</div>
+      <div style="margin-top:4px; font-size:10px; color:var(--text-secondary);">
         ${escapeXml(node.icon.providerName)} · Action:
-        <span style="text-transform:uppercase; font-weight:bold;">${escapeXml(node.action)}</span>
+        <span style="text-transform:uppercase; font-weight:bold; color:var(--text-primary);">${escapeXml(node.action)}</span>
       </div>
     `;
     this.tooltip.style.display = 'block';

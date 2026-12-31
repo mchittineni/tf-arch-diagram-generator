@@ -502,6 +502,24 @@ test('import modal: a read failure clears stale input and explains how to retry'
   assert.ok(modal.isOpen);
 });
 
+test('inspector uses theme-aware colors for provider and group fields', async () => {
+  const { app, document } = await mountApp();
+  const node = app.parsedPlan.nodes.find((n) => n.group) || {
+    ...app.parsedPlan.nodes[0],
+    group: 'rg-demo',
+    providerName: 'hashicorp/aws'
+  };
+
+  app.inspector.show({ ...node, group: 'rg-demo', providerName: 'hashicorp/aws' });
+  const html = document.getElementById('inspector-container').innerHTML;
+
+  assert.match(html, /Provider:/);
+  assert.match(html, /color:var\(--text-primary\)/);
+  assert.match(html, /color:var\(--group-accent\)/);
+  assert.doesNotMatch(html, /color:#fff/);
+  assert.doesNotMatch(html, /color:#fbbf24/);
+});
+
 test('inspector renders update diffs, deletions and value formatting', async () => {
   const { app, document } = await mountApp();
 

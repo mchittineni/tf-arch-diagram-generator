@@ -33,6 +33,7 @@ npx tf-arch-diagram-generator render plan.json -o arch.svg # standalone SVG, no 
 - **Native provider vocabulary** — a GCP resource reads "VPC Network / Subnetwork / Zone / Labels"; an Azure one reads "Virtual Network / Subnet / Location / Resource Group".
 - **Headless rendering** — `tf-arch render` produces SVG in pure Node. No browser, no Puppeteer. Good for CI and for committing diagrams next to your modules.
 - **Hardened local viewer** — `tf-arch serve` binds to loopback, validates the Host header (blocks DNS rebinding), sends a strict Content-Security-Policy, allows only GET/HEAD, and contains file access to the built assets (symlinks included).
+- **Light / dark theme** — Switch themes from the navbar. The choice is remembered locally and SVG exports follow the active theme.
 - **Zero runtime dependencies** — nothing is uploaded, nothing phones home.
 
 ## Install
@@ -201,7 +202,7 @@ npm install
 npm run dev      # http://localhost:5173
 ```
 
-In the viewer: drag to pan, scroll to zoom, click a resource to inspect its planned diff, filter by cloud / service category / plan action, search by name or address, and export the diagram as SVG. Hovering a resource spotlights its connections with directional distinction — inbound paths light up in blue (`.edge-inbound`), outbound paths in violet (`.edge-outbound`), while unrelated elements fade back. Connection labels can be toggled on/off in the toolbar, and connectors carry interactive hover tooltips and click-to-select navigation. The Resource Inspector includes an interactive **Connected Links** card showing all inbound and outbound architecture connections with one-click navigation to peer nodes. Double-click a node (or click one in the sidebar) to glide the viewport to it; press `+` / `-` to zoom, `0` to reset, `F` to fit, `Esc` to deselect. **Import Plan** accepts a drag-and-dropped or pasted `plan.json`.
+In the viewer: drag to pan, scroll to zoom, click a resource to inspect its planned diff, filter by cloud / service category / plan action, search by name or address, switch between light and dark themes, and export the diagram as SVG. Hovering a resource spotlights its connections with directional distinction — inbound paths light up in blue (`.edge-inbound`), outbound paths in violet (`.edge-outbound`), while unrelated elements fade back. Connection labels can be toggled on/off in the toolbar, and connectors carry interactive hover tooltips and click-to-select navigation. The Resource Inspector includes an interactive **Connected Links** card showing all inbound and outbound architecture connections with one-click navigation to peer nodes. Double-click a node (or click one in the sidebar) to glide the viewport to it; press `+` / `-` to zoom, `0` to reset, `F` to fit, `Esc` to deselect. **Import Plan** accepts a drag-and-dropped or pasted `plan.json`.
 
 The plan menu and browser tab show the title from `tf-arch serve --title`, the file name, or **Imported plan** for pasted JSON. The menu keeps your latest custom plan in memory while you explore examples. A new import replaces it. Reloading the page resets the viewer to the served plan or default example.
 
