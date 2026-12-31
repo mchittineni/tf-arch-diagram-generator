@@ -4,8 +4,8 @@ import { SAMPLE_PLANS, SAMPLE_GROUPS } from '../data/samplePlans.js';
 function themeToggleMarkup(theme) {
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
   const icon = theme === 'dark'
-    ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2.5M12 19.5V22M4.22 4.22l1.77 1.77M17.01 17.01l1.77 1.77M2 12h2.5M19.5 12H22M4.22 19.78l1.77-1.77M17.01 6.99l1.77-1.77"></path></svg><span>Light mode</span>'
-    : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3c.2 0 .4 0 .6.02A7 7 0 0 0 21 12.17c0 .21.01.41 0 .62z"></path></svg><span>Dark mode</span>';
+    ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2.5M12 19.5V22M4.22 4.22l1.77 1.77M17.01 17.01l1.77 1.77M2 12h2.5M19.5 12H22M4.22 19.78l1.77-1.77M17.01 6.99l1.77-1.77"></path></svg><span class="btn-label">Light mode</span>'
+    : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3c.2 0 .4 0 .6.02A7 7 0 0 0 21 12.17c0 .21.01.41 0 .62z"></path></svg><span class="btn-label">Dark mode</span>';
   return { nextTheme, icon };
 }
 
@@ -98,7 +98,7 @@ export function renderNavbar(container, {
         <button id="btn-toggle-theme" class="btn btn-secondary" type="button" aria-label="Switch to ${nextTheme} mode" title="Switch to ${nextTheme} mode">
           ${icon}
         </button>
-        <select id="template-select" class="template-selector" title="Choose a plan">
+        <select id="template-select" class="template-selector" title="Choose a plan" aria-label="Choose a plan">
           ${templateOptions}
           ${customOption}
         </select>
@@ -109,7 +109,7 @@ export function renderNavbar(container, {
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
-          Import Plan
+          <span class="btn-label">Import Plan</span>
         </button>
 
         <button id="btn-export-diagram" class="btn btn-primary">
@@ -118,7 +118,7 @@ export function renderNavbar(container, {
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          Export SVG
+          <span class="btn-label">Export SVG</span>
         </button>
       </div>
     </header>
