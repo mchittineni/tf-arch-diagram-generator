@@ -7,7 +7,7 @@ import os
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, Mapping, Optional, Union
+from typing import Any, Dict, Iterator, Literal, Mapping, Optional, Union
 
 from . import _runtime
 
@@ -43,16 +43,18 @@ def render(
     *,
     out: Optional[Union[str, "os.PathLike[str]"]] = None,
     title: Optional[str] = None,
+    theme: Literal["dark", "light"] = "dark",
 ) -> str:
     """Render a Terraform plan to a standalone SVG and return it as a string.
 
     `plan` is a path to `terraform show -json` output or the already-parsed
     dict. When `out` is given the SVG is also written there (parents created).
+    Set `theme="light"` for a light background. The default is `"dark"`.
     """
     with _plan_path(plan) as plan_file:
         with tempfile.TemporaryDirectory(prefix="tf-arch-") as tmp:
             target = Path(out) if out is not None else Path(tmp) / "architecture.svg"
-            args = ["render", plan_file, "--out", str(target)]
+            args = ["render", plan_file, "--out", str(target), f"--theme={theme}"]
             if title is not None:
                 args += [f"--title={title}"]
             _runtime.run(args)
