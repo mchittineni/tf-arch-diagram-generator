@@ -120,6 +120,8 @@ export class App {
 
     this.navContainer = document.getElementById('navbar-container');
     this.sidebarContainer = document.getElementById('sidebar-container');
+    // On a phone the open sidebar covers most of the diagram, so start with it closed.
+    if (window.matchMedia?.('(max-width: 767px)').matches) this.sidebarContainer.classList.add('collapsed');
     this.canvasContainer = document.getElementById('canvas-container');
     this.diagramMount = document.getElementById('diagram-mount');
     this.inspectorContainer = document.getElementById('inspector-container');
