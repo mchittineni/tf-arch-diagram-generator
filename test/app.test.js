@@ -9,9 +9,9 @@ import { JSDOM } from 'jsdom';
  * the browser shows nothing if the App constructor throws, so here we assert on
  * what actually ends up in the DOM.
  */
-async function mountApp({ planResponse } = {}) {
+async function mountApp({ planResponse, url = 'http://localhost:5173/' } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
-    url: 'http://localhost:5173/',
+    url,
     pretendToBeVisual: true
   });
 
@@ -102,6 +102,84 @@ test('switching template re-renders the diagram for another cloud', async () => 
   assert.match(nodeText, /kubernetes|Kubernetes/, 'Azure resources should now be on the canvas');
 });
 
+test('an example deep link selects the named diagram and menu entry', async () => {
+  const { app, document, window, consoleErrors } = await mountApp({
+    url: 'http://localhost:5173/?example=azureAks&keep=1#details'
+  });
+  assert.equal(app.currentTemplateKey, 'azureAks');
+  assert.equal(document.getElementById('template-select').value, 'azureAks');
+  assert.match(document.querySelector('#nodes-layer').textContent, /kubernetes|Kubernetes/);
+  assert.equal(window.location.search, '?example=azureAks&keep=1');
+  assert.equal(window.location.hash, '#details');
+  assert.deepEqual(consoleErrors, []);
+});
+
+test('selecting a built-in example replaces the URL and survives reload', async () => {
+  const { document, window } = await mountApp({
+    url: 'http://localhost:5173/?keep=1#details'
+  });
+  const initialLength = window.history.length;
+  window.history.replaceState({ preserved: true }, '');
+  const select = document.getElementById('template-select');
+  select.value = 'gcpWebPlatform';
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const selectedUrl = new URL(window.location.href);
+  assert.equal(selectedUrl.searchParams.get('example'), 'gcpWebPlatform');
+  assert.equal(selectedUrl.searchParams.get('keep'), '1');
+  assert.equal(selectedUrl.hash, '#details');
+  assert.equal(window.history.length, initialLength);
+  assert.deepEqual(window.history.state, { preserved: true });
+
+  const reloaded = await mountApp({ url: selectedUrl.href });
+  assert.equal(reloaded.app.currentTemplateKey, 'gcpWebPlatform');
+  assert.equal(reloaded.document.getElementById('template-select').value, 'gcpWebPlatform');
+});
+
+test('unknown and inherited example keys fall back to the default', async () => {
+  for (const key of ['unknown', 'constructor', '__proto__', 'custom', '']) {
+    const { app, document, consoleErrors, uncaught } = await mountApp({
+      url: 'http://localhost:5173/?example=' + encodeURIComponent(key)
+    });
+    assert.equal(app.currentTemplateKey, 'threeTier');
+    assert.equal(document.getElementById('template-select').value, 'threeTier');
+    assert.deepEqual(consoleErrors, []);
+    assert.deepEqual(uncaught, []);
+  }
+});
+
+test('only a successful custom import clears the example parameter', async () => {
+  const { app, document, window } = await mountApp({
+    url: 'http://localhost:5173/?example=azureAks&keep=1#details'
+  });
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    document.getElementById('btn-import-plan').click();
+    document.getElementById('import-textarea').value = '42';
+    document.getElementById('btn-submit-import').click();
+    assert.equal(new URL(window.location.href).searchParams.get('example'), 'azureAks');
+    assert.equal(app.currentTemplateKey, 'azureAks');
+  } finally {
+    console.error = originalError;
+  }
+
+  const plan = {
+    resource_changes: [{
+      address: 'google_storage_bucket.local_only',
+      type: 'google_storage_bucket',
+      name: 'local_only',
+      change: { actions: ['create'], after: { name: 'private-demo-plan' } }
+    }]
+  };
+  document.getElementById('import-textarea').value = JSON.stringify(plan);
+  document.getElementById('btn-submit-import').click();
+  assert.equal(app.currentTemplateKey, 'custom');
+  assert.equal(app.parsedPlan.nodes[0].address, 'google_storage_bucket.local_only');
+  assert.equal(window.location.search, '?keep=1');
+  assert.equal(window.location.hash, '#details');
+  assert.doesNotMatch(window.location.href, /private-demo-plan|local_only/);
+});
+
 test('switching plans clears the selected resource and closes the inspector', async () => {
   const { app, document, window } = await mountApp();
   document.querySelector('.resource-tree-item').click();
@@ -150,6 +228,7 @@ test('a plan served by the CLI is loaded instead of the demo template', async ()
 
   const title = 'Production <EU> & QA';
   const { app, document, window } = await mountApp({
+    url: 'http://localhost:5173/?example=azureAks&keep=1#details',
     planResponse: {
       ok: true,
       status: 200,
@@ -165,6 +244,8 @@ test('a plan served by the CLI is loaded instead of the demo template', async ()
   assert.equal(custom().textContent, title);
   assert.ok(custom().selected);
   assert.ok(document.title.includes(title));
+  assert.equal(window.location.search, '?keep=1');
+  assert.equal(window.location.hash, '#details');
 
   const choose = key => {
     const select = document.getElementById('template-select');
@@ -172,10 +253,12 @@ test('a plan served by the CLI is loaded instead of the demo template', async ()
     select.dispatchEvent(new window.Event('change'));
   };
   choose('azureAks');
+  assert.equal(new URL(window.location.href).searchParams.get('example'), 'azureAks');
   assert.equal(custom().textContent, title);
   assert.ok(!custom().selected);
   assert.ok(!document.title.includes(title));
   choose('custom');
+  assert.equal(window.location.search, '?keep=1');
   assert.ok(custom().selected);
   assert.ok(document.title.includes(title));
   assert.equal(app.parsedPlan.nodes[0].address, 'google_storage_bucket.served');

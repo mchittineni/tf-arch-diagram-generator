@@ -193,7 +193,7 @@ A rendered diagram attached to a PR shows reviewers what the plan actually chang
 
 ## Web viewer
 
-Every push to `main` deploys the viewer with its bundled example plans to GitHub Pages via [pages.yml](.github/workflows/pages.yml), so there is a live demo without installing anything. To run it locally:
+Every push to `main` deploys the viewer with its bundled example plans to GitHub Pages via [pages.yml](.github/workflows/pages.yml), so there is a live demo without installing anything. Open a shareable example directly: [AWS 3-tier](https://mchittineni.github.io/tf-arch-diagram-generator/?example=threeTier), [Azure AKS](https://mchittineni.github.io/tf-arch-diagram-generator/?example=azureAks), [Google Cloud web platform](https://mchittineni.github.io/tf-arch-diagram-generator/?example=gcpWebPlatform), or [multi-cloud](https://mchittineni.github.io/tf-arch-diagram-generator/?example=multiCloud). Selecting a built-in example updates the address; an imported or CLI-served plan removes the example parameter without putting plan contents into the URL. To run it locally:
 
 ```bash
 git clone https://github.com/mchittineni/tf-arch-diagram-generator.git
@@ -204,7 +204,7 @@ npm run dev      # http://localhost:5173
 
 In the viewer: drag to pan, scroll to zoom, click a resource to inspect its planned diff, filter by cloud / service category / plan action, search by name or address, switch between light and dark themes, and export the diagram as SVG. Hovering a resource spotlights its connections with directional distinction — inbound paths light up in blue (`.edge-inbound`), outbound paths in violet (`.edge-outbound`), while unrelated elements fade back. Connection labels can be toggled on/off in the toolbar, and connectors carry interactive hover tooltips and click-to-select navigation. The Resource Inspector includes an interactive **Connected Links** card showing all inbound and outbound architecture connections with one-click navigation to peer nodes. Double-click a node (or click one in the sidebar) to glide the viewport to it; press `+` / `-` to zoom, `0` to reset, `F` to fit, `Esc` to deselect. **Import Plan** accepts a drag-and-dropped or pasted `plan.json`.
 
-The plan menu and browser tab show the title from `tf-arch serve --title`, the file name, or **Imported plan** for pasted JSON. The menu keeps your latest custom plan in memory while you explore examples. A new import replaces it. Reloading the page resets the viewer to the served plan or default example.
+The plan menu and browser tab show the title from `tf-arch serve --title`, the file name, or **Imported plan** for pasted JSON. The menu keeps your latest custom plan in memory while you explore examples. A new import replaces it. Reloading the page restores the served plan first; otherwise it opens the example named in the URL or the default. Imported plans are kept in memory only.
 
 If you regenerate `plan.json` in place, choose **Import Plan** and select the same file again to load the new contents.
 

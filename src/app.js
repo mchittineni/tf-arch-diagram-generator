@@ -29,7 +29,7 @@ export class App {
 
   /**
    * Loads a plan served by the CLI (`tf-arch serve <plan.json>`) when present,
-   * otherwise falls back to the default built-in template.
+   * otherwise a named built-in example or the default template.
    */
   async bootstrap() {
     try {
@@ -38,12 +38,30 @@ export class App {
       if (response.ok && contentType.includes('json')) {
         const payload = await response.json();
         this.loadPlan(payload.plan ?? payload, payload.title, 'custom');
+        this.updateExampleAddress('custom');
         return;
       }
     } catch {
       // No CLI-served plan — fall through to the demo template.
     }
-    this.loadPlan(SAMPLE_PLANS[DEFAULT_SAMPLE_KEY].data);
+    const requested = new URL(window.location.href).searchParams.get('example');
+    const key = Object.hasOwn(SAMPLE_PLANS, requested) ? requested : DEFAULT_SAMPLE_KEY;
+    const plan = SAMPLE_PLANS[key];
+    this.loadPlan(plan.data, plan.name, key);
+  }
+
+  updateExampleAddress(key) {
+    const url = new URL(window.location.href);
+    // A custom plan can contain private infrastructure data. Only built-in
+    // example keys belong in a shareable address.
+    if (key === 'custom') {
+      url.searchParams.delete('example');
+    } else {
+      url.searchParams.set('example', key);
+    }
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, '', url);
+    }
   }
 
   initShell() {
@@ -148,6 +166,7 @@ export class App {
     // Initialize Import Modal
     this.importModal = new ImportModal(this.modalContainer, (customPlanJson, fileName) => {
       this.loadPlan(customPlanJson, fileName, 'custom');
+      this.updateExampleAddress('custom');
     });
 
     this.bindCanvasControls();
@@ -183,8 +202,12 @@ export class App {
       customTitle: this.customPlan?.name,
       theme: this.theme,
       onTemplateChange: (key) => {
-        const plan = key === 'custom' ? this.customPlan : SAMPLE_PLANS[key];
-        if (plan) this.loadPlan(plan.data, plan.name, key);
+        const plan = key === 'custom' ? this.customPlan
+          : Object.hasOwn(SAMPLE_PLANS, key) ? SAMPLE_PLANS[key] : null;
+        if (plan) {
+          this.loadPlan(plan.data, plan.name, key);
+          this.updateExampleAddress(key);
+        }
       },
       onImportClick: () => {
         this.importModal.open();
