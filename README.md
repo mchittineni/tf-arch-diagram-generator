@@ -29,7 +29,7 @@ npx tf-arch-diagram-generator render plan.json -o arch.svg # standalone SVG, no 
 - **Perimeter-snapped connectors & relationship styling** — Connectors snap directly to outer card perimeters with clearance offsets so arrowheads never bury under cards. Styles distinguish traffic flows (solid blue), security/encryption (dashed amber with security markers), VPC/VNet peering (solid purple), resource dependencies (dashed indigo), and general references (solid grey).
 - **Directional spotlighting & edge labels** — Hovering or selecting any resource highlights inbound (blue) vs outbound (violet) paths while dimming unrelated architecture. Edge labels can be toggled in one click or inspected via interactive edge tooltips.
 - **Connected links inspector** — Resource Inspector drawer includes an interactive **Connected Links** list showing all inbound and outbound architecture connections with one-click canvas navigation to peer nodes.
-- **Plan-aware** — `+ create`, `~ update`, `- destroy` badges on every node, with attribute-level before/after diffs in the inspector.
+- **Plan-aware** — `+ create`, `~ update`, `± replace`, `- destroy` badges on every node, with attribute-level before/after diffs in the inspector.
 - **Native provider vocabulary** — a GCP resource reads "VPC Network / Subnetwork / Zone / Labels"; an Azure one reads "Virtual Network / Subnet / Location / Resource Group".
 - **Headless rendering** — `tf-arch render` produces SVG in pure Node. No browser, no Puppeteer. Good for CI and for committing diagrams next to your modules.
 - **Hardened local viewer** — `tf-arch serve` binds to loopback, validates the Host header (blocks DNS rebinding), sends a strict Content-Security-Policy, allows only GET/HEAD, and contains file access to the built assets (symlinks included).
@@ -112,7 +112,7 @@ Running `tf-arch serve` with no plan shows eight bundled example architectures (
 
 ### Accessible SVG exports
 
-Exported SVGs include a full title and a text description of resource and network totals, plus up to 20 changed resources (destroyed resources first). Inline SVGs reference these through content-derived `aria-labelledby` and `aria-describedby` IDs, so repeated renders of the same diagram are reproducible. Identical copies use the same IDs and reference identical text. When embedding the SVG as an `<img>` or Markdown image, provide equivalent alt text because assistive technology does not read the SVG's internal description in that context:
+Exported SVGs include a full title and a text description of resource and network totals, plus up to 20 changed resources (destroyed and replaced resources first). Inline SVGs reference these through content-derived `aria-labelledby` and `aria-describedby` IDs, so repeated renders of the same diagram are reproducible. Identical copies use the same IDs and reference identical text. When embedding the SVG as an `<img>` or Markdown image, provide equivalent alt text because assistive technology does not read the SVG's internal description in that context:
 
 ```html
 <img src="architecture.svg" alt="Production plan: 11 resources in 2 networks; 4 to create, none to update or destroy.">
@@ -133,7 +133,7 @@ import {
 const plan = JSON.parse(fs.readFileSync('plan.json', 'utf8'));
 const parsed = parseTerraformPlan(plan);
 
-console.log(parsed.stats);        // { create, update, delete, noop, total }
+console.log(parsed.stats);        // { create, update, replace, delete, noop, total }
 console.log(parsed.providers);    // [{ id: 'aws', shortName: 'AWS', … }]
 console.log(parsed.edges.length); // inferred relationships
 
@@ -165,7 +165,7 @@ svg = tf_arch.render("plan.json", title="Production")      # SVG as a string
 tf_arch.render("plan.json", out="docs/architecture.svg")     # …or written to disk
 
 summary = tf_arch.inspect("plan.json")                       # same shape as `tf-arch inspect --json`
-summary["stats"]      # {'create': …, 'update': …, 'delete': …, 'noop': …, 'total': …}
+summary["stats"]      # {'create': …, 'update': …, 'replace': …, 'delete': …, 'noop': …, 'total': …}
 summary["providers"]  # [{'id': 'aws', 'shortName': 'AWS', …}, …]
 summary["resources"]  # address, type, provider, action, service, network, subnet, zone, region
 summary["edges"]      # inferred relationships
