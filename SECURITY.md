@@ -58,7 +58,7 @@ because SVG can carry script, event handlers and remote references.
 | Check | Where |
 |---|---|
 | `npm audit` on production dependencies | `.github/workflows/security.yml` |
-| Secret scanning over full history (gitleaks) | `.github/workflows/security.yml` |
+| Secret scanning and push protection | Repository settings |
 | CodeQL, `security-extended` queries | `.github/workflows/security.yml` |
 | Vendor SVG active-content scan | `.github/workflows/security.yml`, icon refresh |
 | Injection / hardening test suite | `.github/workflows/security.yml` |
