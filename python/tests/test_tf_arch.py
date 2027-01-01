@@ -42,6 +42,15 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(svg.startswith("<svg xmlns"))
         self.assertIn("Landing Zone", svg)
 
+    def test_render_theme(self):
+        self.assertEqual(tf_arch.render(MULTI_CLOUD), tf_arch.render(MULTI_CLOUD, theme="dark"))
+        light = tf_arch.render(MULTI_CLOUD, theme="light")
+        self.assertRegex(light, r'<rect width="\d+" height="\d+" fill="#f8fafc"')
+
+    def test_render_rejects_unknown_theme(self):
+        with self.assertRaisesRegex(tf_arch.CommandError, "--theme.*dark.*light"):
+            tf_arch.render(MULTI_CLOUD, theme="sepia")
+
     def test_render_title_starting_with_a_dash(self):
         svg = tf_arch.render(MULTI_CLOUD, title="-prod")
         self.assertIn("-prod", svg)

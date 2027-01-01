@@ -81,6 +81,7 @@ tf-arch inspect <plan.json> [options]   Print a plan summary
   render   -o, --out <file>     Output path (default: architecture.svg)
                                Use --out - for SVG on stdout and status on stderr
            -t, --title <text>   Diagram title (default: derived from the file name)
+               --theme <name>   SVG theme, dark (default) or light
   serve    -p, --port <number>  Port (default: 5173; 0 picks a free port)
                --host <host>    Bind address (default: 127.0.0.1 — anything else exposes the plan)
                --open           Open the viewer in your default browser
@@ -93,7 +94,7 @@ tf-arch inspect <plan.json> [options]   Print a plan summary
 tf-arch serve plan.json --open           # reloads updated plan.json on browser refresh
 
 # Commit a diagram alongside your module
-tf-arch render plan.json --out docs/architecture.svg --title "Production"
+tf-arch render plan.json --out docs/architecture.svg --title "Production" --theme light
 
 # Pipe a plan straight to an SVG file. Status messages stay on stderr.
 terraform show -json tfplan | tf-arch render - --out - > diagram.svg
@@ -148,8 +149,10 @@ Or the one-liner:
 
 ```js
 import { planToSvg } from 'tf-arch-diagram-generator';
-const svg = await planToSvg(plan, { title: 'Production' });
+const svg = await planToSvg(plan, { title: 'Production', theme: 'light' });
 ```
+
+Both `planToSvg` and `renderStandaloneSvg` accept `theme: 'light'` for a light SVG. The default is `'dark'`.
 
 Also exported: `PROVIDERS` (an object keyed by provider id: `aws`, `gcp`, `azure`), `getProvider`, `getProviderForType`, `getIconForType`, `getMergedCategories`, `SAMPLE_PLANS`. The `inspect --json` shape (`stats`, `providers`, `resources`, `edges`) is a stable, additive-only contract — the Python API returns it verbatim.
 
@@ -162,7 +165,7 @@ import json
 import tf_arch
 
 svg = tf_arch.render("plan.json", title="Production")      # SVG as a string
-tf_arch.render("plan.json", out="docs/architecture.svg")     # …or written to disk
+tf_arch.render("plan.json", out="docs/architecture.svg", theme="light")
 
 summary = tf_arch.inspect("plan.json")                       # same shape as `tf-arch inspect --json`
 summary["stats"]      # {'create': …, 'update': …, 'replace': …, 'delete': …, 'noop': …, 'total': …}

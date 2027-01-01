@@ -18,6 +18,7 @@ test('tf-arch --help lists the commands', () => {
     assert.match(out, new RegExp(`tf-arch ${command}`));
   }
   assert.match(out, /--out - .*stdout/);
+  assert.match(out, /--theme .*dark.*light/);
 });
 
 test('tf-arch --version prints the package version', () => {
@@ -162,6 +163,27 @@ test('value-taking options refuse a missing value or a following flag', () => {
   }
 });
 
+test('render defaults to dark and accepts both forms of --theme light', () => {
+  const render = (...args) => {
+    const { code, stdout, stderr } = runFull(['render', examplePlan, '--out', '-', ...args]);
+    assert.equal(code, 0, stderr);
+    return stdout;
+  };
+  const original = render();
+  assert.match(original, /<rect width="\d+" height="\d+" fill="#0b1120"/);
+  assert.equal(render('--theme', 'dark'), original);
+  const light = render('--theme', 'light');
+  assert.match(light, /<rect width="\d+" height="\d+" fill="#f8fafc"/);
+  assert.equal(render('--theme=light'), light);
+});
+
+test('render rejects unknown themes before writing an SVG', () => {
+  const { code, stdout, stderr } = runFull(['render', examplePlan, '--out', '-', '--theme', 'sepia']);
+  assert.equal(code, 1);
+  assert.equal(stdout, '');
+  assert.match(stderr, /--theme.*dark.*light/);
+});
+
 test('ports are validated instead of silently defaulting', () => {
   for (const bad of ['abc', '-1', '70000', '5173.5']) {
     const { code, stderr } = runFull(['serve', '--port', bad]);
@@ -173,6 +195,8 @@ test('ports are validated instead of silently defaulting', () => {
 test('options for the wrong command and extra plan files are rejected', () => {
   assert.match(runFull(['render', examplePlan, '--json']).stderr, /--json not valid for render/);
   assert.match(runFull(['serve', '--out', 'x.svg']).stderr, /--out not valid for serve/);
+  assert.match(runFull(['inspect', examplePlan, '--theme=light']).stderr, /--theme not valid for inspect/);
+  assert.match(runFull(['serve', '--theme', 'light']).stderr, /--theme not valid for serve/);
   assert.match(runFull(['inspect', examplePlan, examplePlan]).stderr, /Unexpected argument/);
 });
 
