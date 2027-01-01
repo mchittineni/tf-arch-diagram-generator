@@ -64,7 +64,7 @@ def render(
 def inspect(plan: PlanInput) -> Dict[str, Any]:
     """Return the machine-readable plan summary (`tf-arch inspect --json`).
 
-    Keys: `stats`, `providers`, `resources`, `edges`.
+    Keys: `stats`, `errored`, `complete`, `providers`, `resources`, `edges`.
     """
     with _plan_path(plan) as plan_file:
         completed = _runtime.run(["inspect", plan_file, "--json"])

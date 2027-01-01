@@ -135,6 +135,7 @@ const plan = JSON.parse(fs.readFileSync('plan.json', 'utf8'));
 const parsed = parseTerraformPlan(plan);
 
 console.log(parsed.stats);        // { create, update, replace, delete, noop, total }
+console.log(parsed.errored, parsed.complete); // true, false when the plan failed halfway
 console.log(parsed.providers);    // [{ id: 'aws', shortName: 'AWS', … }]
 console.log(parsed.edges.length); // inferred relationships
 
@@ -154,7 +155,7 @@ const svg = await planToSvg(plan, { title: 'Production', theme: 'light' });
 
 Both `planToSvg` and `renderStandaloneSvg` accept `theme: 'light'` for a light SVG. The default is `'dark'`.
 
-Also exported: `PROVIDERS` (an object keyed by provider id: `aws`, `gcp`, `azure`), `getProvider`, `getProviderForType`, `getIconForType`, `getMergedCategories`, `SAMPLE_PLANS`. The `inspect --json` shape (`stats`, `providers`, `resources`, `edges`) is a stable, additive-only contract — the Python API returns it verbatim.
+Also exported: `PROVIDERS` (an object keyed by provider id: `aws`, `gcp`, `azure`), `getProvider`, `getProviderForType`, `getIconForType`, `getMergedCategories`, `SAMPLE_PLANS`. The `inspect --json` shape (`stats`, `errored`, `complete`, `providers`, `resources`, `edges`) is a stable, additive-only contract — the Python API returns it verbatim.
 
 ### Python API
 
@@ -169,6 +170,8 @@ tf_arch.render("plan.json", out="docs/architecture.svg", theme="light")
 
 summary = tf_arch.inspect("plan.json")                       # same shape as `tf-arch inspect --json`
 summary["stats"]      # {'create': …, 'update': …, 'replace': …, 'delete': …, 'noop': …, 'total': …}
+summary["errored"]    # True when `terraform plan` failed: resources may be missing
+summary["complete"]   # False after an error, with `-target` or with deferred changes
 summary["providers"]  # [{'id': 'aws', 'shortName': 'AWS', …}, …]
 summary["resources"]  # address, type, provider, action, service, network, subnet, zone, region
 summary["edges"]      # inferred relationships
@@ -192,7 +195,7 @@ Errors surface as `tf_arch.CommandError` (carrying the CLI's message and exit st
     path: architecture.svg
 ```
 
-A rendered diagram attached to a PR shows reviewers what the plan actually changes. Remember that the SVG embeds resource names, addresses and CIDR ranges — see [SECURITY.md](SECURITY.md) before posting one publicly.
+A rendered diagram attached to a PR shows reviewers what the plan actually changes. When `terraform plan` fails halfway, Terraform still saves the part it finished. The diagram then says **Incomplete plan**, and the CLI prints a warning. Remember that the SVG embeds resource names, addresses and CIDR ranges — see [SECURITY.md](SECURITY.md) before posting one publicly.
 
 ## Web viewer
 

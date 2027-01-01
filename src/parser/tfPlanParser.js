@@ -4,6 +4,7 @@ import {
   getProvider,
   readFirstAttr
 } from '../providers/index.js';
+import { planStatus } from './planStatus.js';
 import { hideInChange, hideInState, isHiddenValue } from './sensitiveValues.js';
 
 /**
@@ -127,6 +128,7 @@ export function parseTerraformPlan(planData) {
     edges,
     edgesTruncated,
     stats,
+    ...planStatus(json),
     providerIds,
     providers: providerIds.map(id => {
       const p = getProvider(id);

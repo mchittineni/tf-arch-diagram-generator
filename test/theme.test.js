@@ -5,6 +5,8 @@ import { URL as NodeURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { applyTheme, getStoredTheme, normalizeTheme, storeTheme, THEME_STORAGE_KEY, toggleTheme } from '../src/theme.js';
 import { buildSvgDefs, getDiagramPalette, renderContainers, renderEdges, renderStandaloneSvg } from '../src/canvas/svgRenderer.js';
+import { computeArchitectureLayout } from '../src/canvas/layoutEngine.js';
+import { parseTerraformPlan } from '../src/parser/tfPlanParser.js';
 
 function makeDom() {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
@@ -321,4 +323,21 @@ test('exported light SVG cloud titles contrast with tinted provider bands', () =
       }
     });
   }
+});
+
+test('the notice of an unfinished plan fits the drawing and is readable in both themes', () => {
+  const plan = { errored: true, complete: false, resource_changes: [{ address: 'aws_sqs_queue.q', type: 'aws_sqs_queue', name: 'q', change: { actions: ['create'], before: null, after: {} } }] };
+  const layout = computeArchitectureLayout(parseTerraformPlan(plan));
+  for (const theme of ['dark', 'light']) {
+    const svg = renderStandaloneSvg(layout, { theme });
+    const [, y, fill, text] = /<text class="plan-notice" x="40" y="(\d+)" fill="(#\w{6})"[^>]*>([^<]*)</.exec(svg);
+    const background = /<rect [^>]*fill="(#\w{6})"/.exec(svg)[1];
+    assert.ok(contrast(rgba(fill), rgba(background)) >= 4.5, `${theme} contrast`);
+    assert.match(text, /^Incomplete plan/);
+    assert.ok(Number(y) < 26 + Math.min(...layout.containers.map(c => c.y), ...layout.nodes.map(n => n.y)), 'above the drawing');
+  }
+  // A layout that someone builds without the two fields.
+  assert.doesNotMatch(renderStandaloneSvg({ ...layout, errored: undefined, complete: undefined }), /plan-notice|Partial plan/);
+  const narrow = renderStandaloneSvg({ ...layout, bounds: { ...layout.bounds, width: 300 } });
+  assert.match(narrow, /class="plan-notice"[^>]*>Incomplete plan[^<]*…</);
 });

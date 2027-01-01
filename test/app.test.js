@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { planForViewer } from '../src/parser/sensitiveValues.js';
 
 /**
  * Renders the real application shell in jsdom.
@@ -267,4 +268,24 @@ test('the header buttons keep a text label when only the icon is shown', async (
     assert.equal(document.querySelector(`#${id} .btn-label`)?.textContent, label);
   }
   assert.equal(document.querySelector('#template-select').getAttribute('aria-label'), 'Choose a plan');
+});
+
+test('the viewer says when the served or imported plan is not finished', async () => {
+  const resource_changes = [{ address: 'aws_vpc.v', type: 'aws_vpc', name: 'v', change: { actions: ['create'], before: null, after: {} } }];
+  // What `tf-arch serve` sends for a plan that failed halfway.
+  const plan = JSON.parse(JSON.stringify(planForViewer({ errored: true, complete: false, resource_changes })));
+  const { app, document } = await mountApp({
+    planResponse: { ok: true, status: 200, headers: new Map([['content-type', 'application/json']]), json: async () => ({ title: 'Failed', plan }) }
+  });
+  const notice = document.querySelector('#plan-notice');
+  assert.equal(notice.getAttribute('role'), 'status');
+  assert.match(notice.textContent, /^Incomplete plan: Terraform failed/);
+
+  app.loadPlan(planForViewer({ complete: false, resource_changes }), 'Targeted', 'custom');
+  assert.match(notice.textContent, /^Partial plan/);
+  assert.throws(() => app.loadPlan('not json', 'Broken', 'custom'));
+  assert.match(notice.textContent, /^Partial plan/, 'a rejected import keeps the notice of the plan on screen');
+
+  app.loadPlan({ complete: true, resource_changes }, 'Finished', 'custom');
+  assert.equal(notice.textContent, '');
 });

@@ -4,6 +4,8 @@
  * produced in a browser or in Node.
  */
 
+import { planNotice } from '../parser/planStatus.js';
+
 export const ACTION_COLORS = {
   create: '#10b981',
   update: '#f59e0b',
@@ -51,7 +53,8 @@ export const DIAGRAM_THEMES = {
     subnetPrivateStroke: 'rgba(148, 163, 184, 0.3)',
     subnetPrivateFill: 'rgba(255, 255, 255, 0.02)',
     legendText: '#94a3b8',
-    titleText: '#f8fafc'
+    titleText: '#f8fafc',
+    noticeText: '#fbbf24'
   },
   light: {
     name: 'light',
@@ -83,7 +86,8 @@ export const DIAGRAM_THEMES = {
     subnetPrivateStroke: 'rgba(100, 116, 139, 0.35)',
     subnetPrivateFill: 'rgba(15, 23, 42, 0.015)',
     legendText: '#475569',
-    titleText: '#0f172a'
+    titleText: '#0f172a',
+    noticeText: '#b45309'
   }
 };
 
@@ -552,7 +556,7 @@ function buildLegendLayout(nodes = [], containers = [], edges = [], padding = 40
   return { rows: row + 1, placed };
 }
 
-// Node has no font metrics. Estimate the bold 18 px heading by glyph width,
+// Node has no font metrics. Estimate a bold 18 px line by glyph width,
 // remembering the last whole code point that leaves room for an ellipsis.
 function fitHeading(value, availableWidth) {
   const title = String(value ?? '');
@@ -611,11 +615,13 @@ export function renderStandaloneSvg(layout, { title = 'Terraform Architecture', 
   const legendStartY = bounds.height + 24;
 
   const escapedTitle = escapeXml(title);
-  const description = escapeXml(describeDiagram(nodes, containers));
+  const notice = planNotice(layout);
+  const description = escapeXml(`${notice && `${notice}. `}${describeDiagram(nodes, containers)}`);
   const body = `
   ${buildSvgDefs(palette)}
   <rect width="${width}" height="${height}" fill="${bg}"/>
-  <text x="${padding}" y="36" fill="${palette.titleText}" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>
+  <text x="${padding}" y="36" fill="${palette.titleText}" font-size="18" font-weight="800" font-family="${FONT_SANS}">${escapeXml(heading)}</text>${notice && `
+  <text class="plan-notice" x="${padding}" y="58" fill="${palette.noticeText}" font-size="12" font-weight="700" font-family="${FONT_SANS}">${escapeXml(fitHeading(notice, (width - 2 * padding) * 1.5))}</text>`}
   <g transform="translate(0, 26)">
     <g class="containers-layer">${renderContainers(containers, { palette, nodes })}</g>
     <g class="edges-layer">${renderEdges(edges, { palette })}</g>

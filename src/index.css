@@ -404,6 +404,21 @@ body {
 }
 
 /* Main Layout */
+.plan-notice {
+  margin: 0;
+  padding: 8px 20px;
+  background: var(--action-update-bg);
+  border-bottom: 1px solid var(--action-update-border);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.plan-notice:empty {
+  display: none;
+}
+
 .main-workspace {
   display: flex;
   flex: 1;
