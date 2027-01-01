@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { applyTheme, getStoredTheme, normalizeTheme, storeTheme, THEME_STORAGE_KEY, toggleTheme } from '../src/theme.js';
 import { buildSvgDefs, getDiagramPalette, renderContainers, renderEdges, renderStandaloneSvg } from '../src/canvas/svgRenderer.js';
@@ -237,4 +239,86 @@ test('standalone SVG export uses the active theme palette and keeps semantic col
   const defs = buildSvgDefs(getDiagramPalette('light'));
   assert.match(defs, /arrowhead-active/);
   assert.match(defs, /#0284c7/);
+});
+
+// Composite translucent backgrounds before checking WCAG small-text contrast.
+function rgba(color) {
+  if (color.startsWith('#')) return [...color.slice(1).match(/../g).map(c => parseInt(c, 16)), 1];
+  const parts = color.match(/[\d.]+/g).map(Number);
+  return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+}
+
+function composite(foreground, background) {
+  const [r, g, b, a] = foreground;
+  return [r, g, b].map((channel, i) => channel * a + background[i] * (1 - a));
+}
+
+function contrast(foreground, background) {
+  const luminance = rgb => rgb.slice(0, 3).map(c => {
+    c /= 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+  const a = luminance(foreground);
+  const b = luminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test('light theme provider labels and action text meet small-text contrast', async () => {
+  const { document, window } = await mountApp();
+  const style = document.createElement('style');
+  style.textContent = readFileSync(new NodeURL('../src/index.css', import.meta.url), 'utf8');
+  document.head.append(style);
+  const select = document.getElementById('template-select');
+  select.value = 'multiCloud';
+  select.dispatchEvent(new window.Event('change'));
+
+  const labels = [...document.querySelectorAll('.nav-provider-badge, .provider-chip:not([data-provider="all"])')];
+  assert.equal(labels.length, 6);
+  const darkColors = labels.map(label => window.getComputedStyle(label).color);
+  const dotColors = labels.map(label => window.getComputedStyle(label.querySelector('.provider-dot')).backgroundColor);
+  assert.deepEqual(darkColors, dotColors, 'dark theme keeps provider text in its brand colour');
+
+  document.getElementById('btn-toggle-theme').click();
+  function backgroundOf(element) {
+    const parent = element.parentElement ? backgroundOf(element.parentElement) : [255, 255, 255];
+    return composite(rgba(window.getComputedStyle(element).backgroundColor), parent);
+  }
+
+  const actions = [...document.querySelectorAll('.nav-stats-bar .stat-pill, .action-filter-btn:not([data-action="all"])')];
+  assert.equal(actions.length, 8);
+  for (const label of [...labels, ...actions]) {
+    const ratio = contrast(rgba(window.getComputedStyle(label).color), backgroundOf(label));
+    assert.ok(ratio >= 4.5, `${label.textContent.trim()} contrast: ${ratio.toFixed(2)}:1`);
+  }
+  assert.deepEqual(labels.map(label => window.getComputedStyle(label.querySelector('.provider-dot')).backgroundColor), dotColors);
+  document.getElementById('btn-toggle-theme').click();
+  assert.deepEqual(labels.map(label => window.getComputedStyle(label).color), darkColors);
+});
+
+test('exported light SVG cloud titles contrast with tinted provider bands', () => {
+  const layout = {
+    bounds: { width: 400, height: 300 },
+    containers: ['#FF9900', '#4285F4', '#0078D4'].map((accentColor, i) => ({
+      id: `cloud-${i}`, type: 'cloud', title: `Cloud ${i}`, accentColor,
+      x: 0, y: i * 100, width: 400, height: 100
+    })),
+    edges: [], nodes: []
+  };
+  for (const theme of ['light', 'dark']) {
+    const svg = renderStandaloneSvg(layout, { theme });
+    const { document } = new JSDOM(svg, { contentType: 'image/svg+xml' }).window;
+    const bands = [...document.querySelectorAll('.container-cloud')];
+    assert.equal(bands.length, 3);
+    bands.forEach((band, i) => {
+      const [body, header] = band.querySelectorAll('rect');
+      const color = band.querySelector('text').getAttribute('fill');
+      if (theme === 'dark') {
+        assert.equal(color, layout.containers[i].accentColor);
+      } else {
+        const background = composite(rgba(header.getAttribute('fill')),
+          composite(rgba(body.getAttribute('fill')), rgba(getDiagramPalette(theme).background)));
+        assert.ok(contrast(rgba(color), background) >= 4.5);
+      }
+    });
+  }
 });
