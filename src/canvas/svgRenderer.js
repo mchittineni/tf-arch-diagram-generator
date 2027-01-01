@@ -274,7 +274,7 @@ function renderCloudBand(c, palette = DIAGRAM_THEMES.dark) {
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="14"
         fill="${hexToRgba(accent, 0.03)}" stroke="${hexToRgba(accent, 0.45)}" stroke-width="1.5" />
       <rect x="${c.x}" y="${c.y}" width="${c.width}" height="30" rx="14" fill="${hexToRgba(accent, 0.16)}" />
-      <text x="${c.x + 18}" y="${c.y + 20}" fill="${accent}" font-size="13" font-weight="800" font-family="${FONT_SANS}">
+      <text x="${c.x + 18}" y="${c.y + 20}" fill="${palette.name === 'light' ? palette.containerText : accent}" font-size="13" font-weight="800" font-family="${FONT_SANS}">
         ${escapeXml(c.title)}<tspan fill="${palette.containerSubtitle}" font-weight="400" font-size="11"> · ${escapeXml(c.subtitle || '')}</tspan>
       </text>
     </g>

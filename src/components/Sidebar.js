@@ -45,7 +45,7 @@ export function renderSidebar(container, {
       <div class="provider-chip-row" id="provider-chip-row">
         <button class="provider-chip active" data-provider="all">All clouds <span style="opacity:0.6;">${nodes.length}</span></button>
         ${providers.map(p => `
-          <button class="provider-chip" data-provider="${escapeXml(p.id)}" style="color:${escapeXml(p.accentColor)};">
+          <button class="provider-chip" data-provider="${escapeXml(p.id)}" style="color:var(--provider-label-color, ${escapeXml(p.accentColor)});">
             <span class="provider-dot" style="background:${escapeXml(p.accentColor)};"></span>
             ${escapeXml(p.shortName)} <span style="opacity:0.6;">${providerCounts[p.id] || 0}</span>
           </button>

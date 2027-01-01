@@ -34,7 +34,7 @@ export function renderNavbar(container, {
   onToggleTheme
 }) {
   const providerBadges = providers.map(p => `
-    <span class="nav-provider-badge" style="color:${escapeXml(p.accentColor)};">
+    <span class="nav-provider-badge" style="color:var(--provider-label-color, ${escapeXml(p.accentColor)});">
       <span class="provider-dot" style="width:8px;height:8px;border-radius:50%;background:${escapeXml(p.accentColor)};"></span>
       ${escapeXml(p.shortName)}
     </span>

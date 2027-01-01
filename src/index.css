@@ -105,19 +105,20 @@
   --border-strong: rgba(15, 23, 42, 0.18);
 
   --text-primary: #0f172a;
+  --provider-label-color: var(--text-primary);
   --text-secondary: #475569;
   --text-muted: #64748b;
 
   --brand: #7b42bc;
   --brand-light: #6d3aa8;
 
-  --action-create: #059669;
+  --action-create: #065f46;
   --action-create-bg: rgba(5, 150, 105, 0.1);
   --action-create-border: rgba(5, 150, 105, 0.28);
-  --action-update: #d97706;
+  --action-update: #92400e;
   --action-update-bg: rgba(217, 119, 6, 0.1);
   --action-update-border: rgba(217, 119, 6, 0.28);
-  --action-delete: #dc2626;
+  --action-delete: #991b1b;
   --action-delete-bg: rgba(220, 38, 38, 0.08);
   --action-delete-border: rgba(220, 38, 38, 0.24);
   --action-noop-bg: rgba(100, 116, 139, 0.1);
