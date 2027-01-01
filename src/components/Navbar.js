@@ -88,6 +88,9 @@ export function renderNavbar(container, {
         <div class="stat-pill update" title="Resources to update">
           <span>~</span> <span id="stat-update">${stats?.update || 0} to change</span>
         </div>
+        <div class="stat-pill replace" title="Resources to destroy and create again">
+          <span>±</span> <span id="stat-replace">${stats?.replace || 0} to replace</span>
+        </div>
         <div class="stat-pill delete" title="Resources to destroy">
           <span>-</span> <span id="stat-delete">${stats?.delete || 0} to destroy</span>
         </div>

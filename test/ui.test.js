@@ -258,6 +258,28 @@ function subnetDestroyPlan() {
   };
 }
 
+test('the viewer shows, counts and filters a replacement on its own', async () => {
+  const { app, window, document } = await mountApp();
+  app.loadPlan({ resource_changes: [
+    { address: 'aws_db_instance.prod', type: 'aws_db_instance', name: 'prod', change: { actions: ['create', 'delete'], before: { engine: 'mysql' }, after: { engine: 'postgres' } } },
+    { address: 'aws_s3_bucket.logs', type: 'aws_s3_bucket', name: 'logs', change: { actions: ['create'], after: {} } }
+  ] });
+  const text = id => document.getElementById(id).textContent;
+  assert.deepEqual([text('stat-create'), text('stat-replace'), text('stat-delete')], ['1 to add', '1 to replace', '0 to destroy']);
+
+  assert.match(document.querySelector('.legend-overlay').textContent, /Replace \(±\)/);
+
+  document.querySelector('.action-filter-btn[data-action="replace"]').dispatchEvent(mouse(window, 'click'));
+  const opacity = id => document.querySelector(`#diagram-mount [data-id="${id}"]`).getAttribute('opacity');
+  assert.notEqual(opacity('aws_db_instance.prod'), '0.2');
+  assert.equal(opacity('aws_s3_bucket.logs'), '0.2');
+
+  const item = document.querySelector('.resource-tree-item[data-id="aws_db_instance.prod"]');
+  assert.match(item.querySelector('.stat-pill.replace').textContent, /± repl/);
+  item.dispatchEvent(mouse(window, 'click'));
+  assert.match(document.querySelector('#inspector-container .stat-pill.replace').textContent, /Replace \(±\)/);
+});
+
 test('canvas: filters, search and selection reach networks and subnets', async () => {
   const { app, window, document } = await mountApp();
   app.loadPlan(subnetDestroyPlan());
