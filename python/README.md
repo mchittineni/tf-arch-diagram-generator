@@ -9,7 +9,7 @@ pip install tf-arch-diagram-generator      # or: pipx install / uv tool install
 
 terraform plan -out=tfplan && terraform show -json tfplan > plan.json
 tf-arch serve plan.json --open              # interactive viewer
-tf-arch render plan.json -o arch.svg        # standalone SVG, no browser
+tf-arch render plan.json -o arch.svg --theme light
 tf-arch inspect plan.json --json            # machine-readable summary
 ```
 
@@ -17,11 +17,13 @@ Python 3.12+ and Node.js 22+ are the prerequisites: install Node.js from [nodejs
 
 ## Python API
 
+SVGs use the dark theme by default. For a light background, pass `theme="light"` to `render` or use `--theme light` on the command line.
+
 ```python
 import tf_arch
 
 svg = tf_arch.render("plan.json", title="Production")   # SVG as a string
-tf_arch.render("plan.json", out="docs/architecture.svg")  # …or written to disk
+tf_arch.render("plan.json", out="docs/architecture.svg", theme="light")
 
 summary = tf_arch.inspect("plan.json")
 summary["stats"]       # {'create': …, 'update': …, 'delete': …, 'noop': …, 'total': …}
