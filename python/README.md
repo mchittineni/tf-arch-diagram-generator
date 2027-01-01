@@ -26,7 +26,7 @@ svg = tf_arch.render("plan.json", title="Production")   # SVG as a string
 tf_arch.render("plan.json", out="docs/architecture.svg", theme="light")
 
 summary = tf_arch.inspect("plan.json")
-summary["stats"]       # {'create': …, 'update': …, 'delete': …, 'noop': …, 'total': …}
+summary["stats"]       # {'create': …, 'update': …, 'replace': …, 'delete': …, 'noop': …, 'total': …}
 summary["providers"]   # [{'id': 'aws', 'shortName': 'AWS', …}, …]
 summary["resources"]   # address, type, provider, action, service, network, subnet, zone, region
 summary["edges"]       # inferred relationships
@@ -43,7 +43,7 @@ tf_arch.serve("plan.json", port=5173, open_browser=True)  # blocks; returns 130 
 - **Deep reference & architectural links** — Extracts real dependency links from Terraform expressions and attribute values (KMS keys, IAM roles, security groups, target groups, route tables, peering).
 - **Perimeter-snapped connectors & relationship styling** — Connectors snap directly to outer card perimeters with clearance offsets so arrowheads never bury under cards. Distinguishes traffic flows, security/encryption (dashed amber), peering (purple), and dependencies.
 - **Directional spotlighting & connected links inspector** — Dual-directional highlighting (inbound in blue, outbound in violet), toggleable connection labels, and an interactive Connected Links drawer with one-click navigation.
-- **Plan-aware badges** (`+ create`, `~ update`, `- destroy`) with attribute-level diffs in the inspector.
+- **Plan-aware badges** (`+ create`, `~ update`, `± replace`, `- destroy`) with attribute-level diffs in the inspector.
 - **Headless rendering** for CI, and a **hardened local viewer** (loopback only, Host validation, strict CSP).
 - **Private by design** — plans are processed on your machine; no telemetry, no network calls.
 

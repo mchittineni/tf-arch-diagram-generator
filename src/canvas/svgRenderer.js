@@ -7,11 +7,12 @@
 export const ACTION_COLORS = {
   create: '#10b981',
   update: '#f59e0b',
+  replace: '#a855f7',
   delete: '#ef4444',
   noop: '#64748b'
 };
 
-const ACTION_SYMBOLS = { create: '+', update: '~', delete: '-', noop: '•' };
+const ACTION_SYMBOLS = { create: '+', update: '~', replace: '±', delete: '-', noop: '•' };
 
 /** Rendered size of a service icon inside a node card, in user units. */
 export const ICON_SIZE = 34;
@@ -469,6 +470,7 @@ function stripProviderPrefix(type) {
 const LEGEND_ACTIONS = [
   ['create', 'Create (+)'],
   ['update', 'Modify (~)'],
+  ['replace', 'Replace (±)'],
   ['delete', 'Destroy (-)'],
   ['noop', 'Unchanged']
 ];
@@ -572,8 +574,8 @@ function fitHeading(value, availableWidth) {
 // are still Terraform resources, whereas cloud/zone boxes are not.
 function describeDiagram(nodes, containers) {
   const networks = containers.filter(container => container.type === 'network').length;
-  const counts = { create: 0, update: 0, delete: 0, noop: 0 };
-  const changes = { delete: [], create: [], update: [] };
+  const counts = { create: 0, update: 0, replace: 0, delete: 0, noop: 0 };
+  const changes = { delete: [], replace: [], create: [], update: [] };
   for (const node of nodes) {
     const action = Object.hasOwn(counts, node.action) ? node.action : 'noop';
     counts[action] += 1;
@@ -582,15 +584,15 @@ function describeDiagram(nodes, containers) {
     }
   }
   const summary = `${nodes.length} resource${nodes.length === 1 ? '' : 's'} in ${networks} network${networks === 1 ? '' : 's'}. ` +
-    `${counts.create} to create, ${counts.update} to update, ${counts.delete} to destroy, ${counts.noop} unchanged.`;
+    `${counts.create} to create, ${counts.update} to update, ${counts.replace} to replace, ${counts.delete} to destroy, ${counts.noop} unchanged.`;
   const parts = [];
   let remaining = 20;
-  for (const [action, label] of [['delete', 'Destroy'], ['create', 'Create'], ['update', 'Update']]) {
+  for (const [action, label] of [['delete', 'Destroy'], ['replace', 'Replace'], ['create', 'Create'], ['update', 'Update']]) {
     const addresses = changes[action].slice(0, remaining);
     if (addresses.length) parts.push(`${label}: ${addresses.join(', ')}`);
     remaining -= addresses.length;
   }
-  const more = counts.delete + counts.create + counts.update - (20 - remaining);
+  const more = counts.delete + counts.replace + counts.create + counts.update - (20 - remaining);
   if (more > 0) parts.push(`and ${more} more`);
   return parts.length ? `${summary} ${parts.join('; ')}.` : summary;
 }

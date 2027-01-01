@@ -105,6 +105,7 @@ export class App {
             <div class="legend-items">
               <div class="legend-item"><span class="legend-dot" style="background:#10b981;"></span> Create (+)</div>
               <div class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span> Modify (~)</div>
+              <div class="legend-item"><span class="legend-dot" style="background:#a855f7;"></span> Replace (±)</div>
               <div class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span> Destroy (-)</div>
             </div>
           </div>

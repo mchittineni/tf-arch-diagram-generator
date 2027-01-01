@@ -319,7 +319,7 @@ function commandRender(positionals, options) {
   }
   const clouds = parsed.providers.map(p => p.shortName).join(', ') || 'none detected';
   status(`  ${parsed.nodes.length} resources · clouds: ${clouds}`);
-  status(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  -${parsed.stats.delete} destroy`);
+  status(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  ±${parsed.stats.replace} replace  -${parsed.stats.delete} destroy`);
 }
 
 function writeSvgFile(shown, svg) {
@@ -370,7 +370,7 @@ function commandInspect(positionals, options) {
 
   console.log(`Plan summary — ${planLabel(planPath)}`);
   console.log(`  Resources : ${parsed.stats.total}`);
-  console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
+  console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, ±${parsed.stats.replace} replace, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
   console.log(`  Clouds    : ${parsed.providers.map(p => `${p.shortName} (${parsed.nodes.filter(n => n.providerId === p.id).length})`).join(', ') || 'none detected'}`);
   console.log(`  Networks  : ${parsed.networkNodes.length}, subnets: ${parsed.subnetNodes.length}`);
   console.log(`  Edges     : ${parsed.edges.length}, containers: ${layout.containers.length}`);

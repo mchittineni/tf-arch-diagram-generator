@@ -241,6 +241,19 @@ test('render --out - writes only the SVG to stdout and reports progress on stder
   });
 });
 
+test('render and inspect report a replacement apart from new and destroyed resources', () => {
+  withTempDir((dir) => {
+    const plan = JSON.stringify({ resource_changes: [
+      { address: 'aws_db_instance.prod', type: 'aws_db_instance', name: 'prod', change: { actions: ['delete', 'create'], before: {}, after: {} } }
+    ] });
+    assert.match(runFull(['render', '-', '--out', 'diagram.svg'], plan, dir).stdout, /\+0 create {2}~0 update {2}±1 replace {2}-0 destroy/);
+    assert.match(runFull(['inspect', '-'], plan, dir).stdout, /\+0 create, ~0 update, ±1 replace, -0 destroy, 0 unchanged/);
+    const { stats, resources } = JSON.parse(runFull(['inspect', '-', '--json'], plan, dir).stdout);
+    assert.deepEqual(stats, { create: 0, update: 0, replace: 1, delete: 0, noop: 0, total: 1 });
+    assert.equal(resources[0].action, 'replace');
+  });
+});
+
 test('a binary tfplan and a directory are diagnosed, not reported as bad JSON', () => {
   withTempDir((dir) => {
     const tfplan = path.join(dir, 'tfplan');
