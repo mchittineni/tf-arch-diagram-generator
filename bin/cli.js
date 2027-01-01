@@ -3,7 +3,7 @@
  * tf-arch — command line interface.
  *
  *   tf-arch serve [plan.json] [--port 5173] [--open]
- *   tf-arch render <plan.json> [--out diagram.svg] [--title "Production"]
+ *   tf-arch render <plan.json> [--out diagram.svg] [--title "Production"] [--theme light]
  *   tf-arch inspect <plan.json> [--json]
  *
  * `serve` hosts the interactive viewer from the package's built assets and
@@ -118,6 +118,7 @@ Options
   render   -o, --out <file>     Output path (default: architecture.svg)
                                Use --out - for SVG on stdout and status on stderr
            -t, --title <text>   Diagram title (default: derived from the file name)
+               --theme <name>   SVG theme, dark (default) or light
   serve    -p, --port <number>  Port (default: 5173; 0 picks a free port)
                --host <host>    Bind address (default: 127.0.0.1 — anything else exposes the plan)
                --open           Open the viewer in your default browser
@@ -142,10 +143,10 @@ Examples
 /** Which options each command understands; anything else is a mistake worth flagging. */
 const COMMAND_OPTIONS = {
   serve: ['port', 'host', 'open', 'title'],
-  render: ['out', 'title'],
+  render: ['out', 'title', 'theme'],
   inspect: ['json']
 };
-const OPTION_FLAGS = { out: '--out', title: '--title', port: '--port', host: '--host', open: '--open', json: '--json' };
+const OPTION_FLAGS = { out: '--out', title: '--title', theme: '--theme', port: '--port', host: '--host', open: '--open', json: '--json' };
 
 function parsePort(raw, flag) {
   const port = Number(raw);
@@ -190,6 +191,7 @@ function parseArgs(argv) {
     switch (name) {
       case '-o': case '--out': options.out = takeValue(); break;
       case '-t': case '--title': options.title = takeValue(); break;
+      case '--theme': options.theme = takeValue(); break;
       case '-p': case '--port': options.port = parsePort(takeValue(), name); break;
       case '--host': options.host = takeValue(); break;
       case '--open': rejectValue(); options.open = true; break;
@@ -262,10 +264,10 @@ function readPlan(planPath) {
   }
 }
 
-function buildDiagram(plan, title) {
+function buildDiagram(plan, title, theme) {
   const parsed = parseTerraformPlan(plan);
   const layout = computeArchitectureLayout(parsed);
-  return { parsed, layout, svg: renderStandaloneSvg(layout, { title }) };
+  return { parsed, layout, svg: renderStandaloneSvg(layout, { title, theme }) };
 }
 
 const unmodelledResources = (parsed) => parsed.nodes.filter(n => n.providerId === 'unknown');
@@ -294,12 +296,16 @@ function commandRender(positionals, options) {
   assertUsage('render', positionals, options, { maxPositionals: 1 });
   const [planPath] = positionals;
   if (!planPath) throw new Error('render requires a plan file: tf-arch render plan.json');
+  const { theme = 'dark' } = options;
+  if (theme !== 'dark' && theme !== 'light') {
+    throw new Error(`--theme must be dark or light (got "${theme}")`);
+  }
 
   const title = options.title
     || (planPath === STDIN || path.basename(planPath) === 'plan.json'
       ? 'Terraform Architecture'
       : `Terraform Architecture — ${path.basename(planPath)}`);
-  const { parsed, svg } = buildDiagram(readPlan(planPath), title);
+  const { parsed, svg } = buildDiagram(readPlan(planPath), title, theme);
   reportPlanCaveats(parsed, planPath);
 
   const toStdout = options.out === '-';
@@ -313,7 +319,7 @@ function commandRender(positionals, options) {
   }
   const clouds = parsed.providers.map(p => p.shortName).join(', ') || 'none detected';
   status(`  ${parsed.nodes.length} resources · clouds: ${clouds}`);
-  status(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  -${parsed.stats.delete} destroy`);
+  status(`  +${parsed.stats.create} create  ~${parsed.stats.update} update  ±${parsed.stats.replace} replace  -${parsed.stats.delete} destroy`);
 }
 
 function writeSvgFile(shown, svg) {
@@ -364,7 +370,7 @@ function commandInspect(positionals, options) {
 
   console.log(`Plan summary — ${planLabel(planPath)}`);
   console.log(`  Resources : ${parsed.stats.total}`);
-  console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
+  console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, ±${parsed.stats.replace} replace, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
   console.log(`  Clouds    : ${parsed.providers.map(p => `${p.shortName} (${parsed.nodes.filter(n => n.providerId === p.id).length})`).join(', ') || 'none detected'}`);
   console.log(`  Networks  : ${parsed.networkNodes.length}, subnets: ${parsed.subnetNodes.length}`);
   console.log(`  Edges     : ${parsed.edges.length}, containers: ${layout.containers.length}`);

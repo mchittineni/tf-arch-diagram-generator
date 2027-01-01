@@ -114,7 +114,36 @@ test('plan actions map to diff stats', () => {
     ]
   };
   const { stats } = parseTerraformPlan(plan);
-  assert.deepEqual(stats, { create: 2, update: 1, delete: 1, noop: 1, total: 5 });
+  assert.deepEqual(stats, { create: 1, update: 1, replace: 1, delete: 1, noop: 1, total: 5 });
+});
+
+test('a replacement is not shown as a create, whichever half comes first', () => {
+  const instance = (name, actions, extra) => ({
+    address: `aws_instance.${name}`, type: 'aws_instance', name, change: { actions, before: {}, after: {} }, ...extra
+  });
+  const parsed = parseTerraformPlan({
+    resource_changes: [
+      instance('destroy_first', ['delete', 'create']),
+      instance('create_first', ['create', 'delete']),
+      // What an interrupted create_before_destroy left behind is only destroyed.
+      instance('create_first', ['delete'], { deposed: 'abc123' }),
+      instance('new', ['create'])
+    ]
+  });
+  assert.deepEqual(Object.fromEntries(parsed.nodes.map(n => [n.id, n.action])), {
+    'aws_instance.destroy_first': 'replace',
+    'aws_instance.create_first': 'replace',
+    'aws_instance.create_first#deposed-abc123': 'delete',
+    'aws_instance.new': 'create'
+  });
+  assert.deepEqual(parsed.stats, { create: 1, update: 0, replace: 2, delete: 1, noop: 0, total: 4 });
+
+  const svg = renderStandaloneSvg(computeArchitectureLayout(parsed));
+  assert.match(svg, />Replace \(±\)</);
+  assert.match(svg, /1 to create, 0 to update, 2 to replace, 1 to destroy, 0 unchanged\. Destroy: aws_instance\.create_first; Replace: aws_instance\.destroy_first, aws_instance\.create_first; Create: aws_instance\.new\./);
+
+  const many = { resource_changes: Array.from({ length: 22 }, (_, i) => instance(`i${i}`, ['delete', 'create'])) };
+  assert.match(renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(many))), /aws_instance\.i19; and 2 more\./);
 });
 
 test('planned-state-only plans are supported, including child modules', () => {
@@ -995,7 +1024,7 @@ test('standalone diagrams describe resource totals and a bounded list of changes
   const description = svg.match(/<desc id="([^"]+)">([^<]+)<\/desc>/);
   assert.equal(description?.[1], descId);
   const summary = description[2];
-  assert.match(summary, /23 resources in 1 network\. 21 to create, 0 to update, 1 to destroy, 1 unchanged\./);
+  assert.match(summary, /23 resources in 1 network\. 21 to create, 0 to update, 0 to replace, 1 to destroy, 1 unchanged\./);
   assert.match(summary, /Destroy: module\.hr\.aws_instance\.&lt;gone&amp;&gt;/);
   assert.ok(summary.indexOf('Destroy:') < summary.indexOf('Create:'));
   assert.match(summary, /aws_s3_bucket\.bucket18/);
@@ -1022,7 +1051,7 @@ test('standalone diagrams describe resource totals and a bounded list of changes
 test('standalone empty diagrams describe zero resources without listing changes', () => {
   const layout = computeArchitectureLayout(parseTerraformPlan({ resource_changes: [] }));
   const svg = renderStandaloneSvg(layout);
-  assert.match(svg, /<desc id="[^"]+">0 resources in 0 networks\. 0 to create, 0 to update, 0 to destroy, 0 unchanged\.<\/desc>/);
+  assert.match(svg, /<desc id="[^"]+">0 resources in 0 networks\. 0 to create, 0 to update, 0 to replace, 0 to destroy, 0 unchanged\.<\/desc>/);
 });
 
 test('standalone descriptions announce updates and use singular counts', () => {
@@ -1031,15 +1060,15 @@ test('standalone descriptions announce updates and use singular counts', () => {
     change: { actions: ['update'], before: {}, after: {} }
   }] };
   const svg = renderStandaloneSvg(computeArchitectureLayout(parseTerraformPlan(plan)));
-  assert.match(svg, /<desc id="[^"]+">1 resource in 0 networks\. 0 to create, 1 to update, 0 to destroy, 0 unchanged\. Update: aws_instance\.web\.<\/desc>/);
+  assert.match(svg, /<desc id="[^"]+">1 resource in 0 networks\. 0 to create, 1 to update, 0 to replace, 0 to destroy, 0 unchanged\. Update: aws_instance\.web\.<\/desc>/);
 });
 
 test('networks and subnets show what the plan does to them', () => {
-  const colors = { create: '#10b981', update: '#f59e0b', delete: '#ef4444', 'no-op': '#64748b' };
-  const symbols = { create: '+', update: '~', delete: '-', 'no-op': '•' };
+  const colors = { create: '#10b981', update: '#f59e0b', replace: '#a855f7', delete: '#ef4444', 'no-op': '#64748b' };
+  const symbols = { create: '+', update: '~', replace: '±', delete: '-', 'no-op': '•' };
   const resource = (type, name, action, attrs) => ({
     address: `${type}.${name}`, type, name,
-    change: { actions: [action], before: action === 'create' ? null : attrs, after: action === 'delete' ? null : attrs }
+    change: { actions: action === 'replace' ? ['delete', 'create'] : [action], before: action === 'create' ? null : attrs, after: action === 'delete' ? null : attrs }
   });
   const boxOf = (svg, id) => svg.match(new RegExp(`<g class="container-\\w+" data-id="${id}"[^]*?</g>`))[0];
 

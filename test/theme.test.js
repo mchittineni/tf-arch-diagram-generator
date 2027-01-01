@@ -285,7 +285,7 @@ test('light theme provider labels and action text meet small-text contrast', asy
   }
 
   const actions = [...document.querySelectorAll('.nav-stats-bar .stat-pill, .action-filter-btn:not([data-action="all"])')];
-  assert.equal(actions.length, 6);
+  assert.equal(actions.length, 8);
   for (const label of [...labels, ...actions]) {
     const ratio = contrast(rgba(window.getComputedStyle(label).color), backgroundOf(label));
     assert.ok(ratio >= 4.5, `${label.textContent.trim()} contrast: ${ratio.toFixed(2)}:1`);
