@@ -8,8 +8,9 @@
  *
  * Reads the release's tarball URL from the npm registry, downloads it,
  * verifies the registry's sha512 integrity and computes the sha256 Homebrew
- * wants. The registry can lag a few seconds behind `npm publish`, so a
- * missing version is retried (BREW_FORMULA_RETRIES × BREW_FORMULA_DELAY_MS).
+ * wants. The registry can lag behind `npm publish`, and can list a version
+ * minutes before its tarball can be downloaded, so a 404 for either one is
+ * retried (BREW_FORMULA_RETRIES × BREW_FORMULA_DELAY_MS in total).
  *
  * The publish workflow pipes this into the mchittineni/homebrew-tap repo
  * right after semantic-release; run it by hand to bootstrap or repair the tap.
@@ -36,14 +37,16 @@ async function fetchOk(url, accept) {
   return res;
 }
 
-async function fetchReleaseMetadata(version) {
+async function fetchRelease(version) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       const res = await fetchOk(`${REGISTRY}/${PACKAGE}/${version}`, 'application/json');
-      return await res.json();
+      const { dist } = await res.json();
+      const tarball = await fetchOk(dist.tarball);
+      return { dist, bytes: Buffer.from(await tarball.arrayBuffer()) };
     } catch (err) {
       if (err.status !== 404 || attempt >= RETRIES) throw err;
-      console.error(`${PACKAGE}@${version} not on the registry yet (attempt ${attempt}/${RETRIES}); retrying in ${DELAY_MS / 1000}s`);
+      console.error(`${PACKAGE}@${version} is not ready on the registry (attempt ${attempt}/${RETRIES}): ${err.message}; retrying in ${DELAY_MS / 1000}s`);
       await sleep(DELAY_MS);
     }
   }
@@ -102,14 +105,11 @@ async function main() {
   const requested = process.argv[2] || pkg.version;
   const version = requested.startsWith('v') ? requested.slice(1) : requested;
 
-  const meta = await fetchReleaseMetadata(version);
-  const tarballUrl = meta.dist.tarball;
-
-  const bytes = Buffer.from(await (await fetchOk(tarballUrl)).arrayBuffer());
-  verifyIntegrity(bytes, meta.dist.integrity);
+  const { dist, bytes } = await fetchRelease(version);
+  verifyIntegrity(bytes, dist.integrity);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
 
-  process.stdout.write(renderFormula({ version, tarballUrl, sha256 }));
+  process.stdout.write(renderFormula({ version, tarballUrl: dist.tarball, sha256 }));
 }
 
 main().catch((err) => {
