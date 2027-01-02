@@ -254,6 +254,35 @@ test('render and inspect report a replacement apart from new and destroyed resou
   });
 });
 
+test('a plan that Terraform did not finish gives a warning, and a finished one does not', () => {
+  const resource_changes = [{ address: 'aws_vpc.v', type: 'aws_vpc', name: 'v', change: { actions: ['no-op'], before: {}, after: {} } }];
+  withTempDir((dir) => {
+    for (const [fields, notice, errored, complete] of [
+      [{ errored: true, complete: false }, 'Incomplete plan: Terraform failed, so resources may be missing', true, false],
+      [{ errored: false, complete: false }, 'Partial plan: more changes may follow in another run', false, false],
+      [{ errored: false, complete: true }, '', false, true],
+      [{}, '', false, true]
+    ]) {
+      const plan = JSON.stringify({ ...fields, resource_changes });
+      const stderr = notice && `Warning: ${notice}\n`;
+      const inspect = runFull(['inspect', '-'], plan, dir);
+      assert.deepEqual([inspect.code, inspect.stderr], [0, stderr]);
+      assert.equal(/Status {4}: (.*)/.exec(inspect.stdout)?.[1] ?? '', notice);
+
+      const json = runFull(['inspect', '-', '--json'], plan, dir);
+      assert.equal(json.stderr, stderr);
+      const report = JSON.parse(json.stdout);
+      assert.deepEqual([report.errored, report.complete], [errored, complete]);
+
+      const render = runFull(['render', '-', '--out', 'diagram.svg'], plan, dir);
+      assert.deepEqual([render.code, render.stderr], [0, stderr]);
+      const svg = fs.readFileSync(path.join(dir, 'diagram.svg'), 'utf8');
+      assert.equal(/<desc[^>]*>(.*?)1 resource in/.exec(svg)[1], notice && `${notice}. `);
+      assert.equal(svg.includes('class="plan-notice"'), notice !== '');
+    }
+  });
+});
+
 test('a binary tfplan and a directory are diagnosed, not reported as bad JSON', () => {
   withTempDir((dir) => {
     const tfplan = path.join(dir, 'tfplan');

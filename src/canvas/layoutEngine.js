@@ -17,7 +17,7 @@ const BAND_PAD = 28;
 const MIN_NETWORK_WIDTH = 480;
 
 export function computeArchitectureLayout(parsedData) {
-  const { nodes, networkNodes, subnetNodes, edges } = parsedData;
+  const { nodes, networkNodes, subnetNodes, edges, errored, complete } = parsedData;
   const providerIds = parsedData.providerIds?.length
     ? parsedData.providerIds
     : Array.from(new Set(nodes.map(n => n.providerId)));
@@ -155,7 +155,7 @@ export function computeArchitectureLayout(parsedData) {
   const routedEdges = routeEdges(nodes, edges);
   const bounds = computeBounds(nodes, containers, globalMaxX, currentY);
 
-  return { nodes, containers, edges: routedEdges, bounds, providerIds };
+  return { nodes, containers, edges: routedEdges, bounds, providerIds, errored, complete };
 }
 
 function placeNode(node, x, y) {

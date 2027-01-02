@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 import { parseTerraformPlan, MAX_EDGES } from '../src/parser/tfPlanParser.js';
+import { planNotice } from '../src/parser/planStatus.js';
 import { planForViewer } from '../src/parser/sensitiveValues.js';
 import { computeArchitectureLayout } from '../src/canvas/layoutEngine.js';
 import { renderStandaloneSvg } from '../src/canvas/svgRenderer.js';
@@ -273,11 +274,14 @@ function buildDiagram(plan, title, theme) {
 const unmodelledResources = (parsed) => parsed.nodes.filter(n => n.providerId === 'unknown');
 
 /**
- * Things worth knowing that are not errors: an empty plan (almost always the
+ * Things worth knowing that are not errors: a plan that Terraform did not
+ * finish, an empty plan (almost always the
  * wrong file), resources from providers the tool has no model for, and edges
  * left undrawn because the plan is enormous. Always on stderr.
  */
 function reportPlanCaveats(parsed, planPath) {
+  const notice = planNotice(parsed);
+  if (notice) warn(notice);
   if (parsed.nodes.length === 0) {
     warn(`no resources found in ${planLabel(planPath)} — is this the output of \`terraform show -json\` for a plan (or state) file?`);
   }
@@ -349,6 +353,8 @@ function commandInspect(positionals, options) {
   if (options.json) {
     console.log(JSON.stringify({
       stats: parsed.stats,
+      errored: parsed.errored,
+      complete: parsed.complete,
       providers: parsed.providers,
       unmodelled: unmodelledResources(parsed).map(n => ({ address: n.address, type: n.type })),
       edgesTruncated: parsed.edgesTruncated,
@@ -369,6 +375,8 @@ function commandInspect(positionals, options) {
   }
 
   console.log(`Plan summary — ${planLabel(planPath)}`);
+  const notice = planNotice(parsed);
+  if (notice) console.log(`  Status    : ${notice}`);
   console.log(`  Resources : ${parsed.stats.total}`);
   console.log(`  Actions   : +${parsed.stats.create} create, ~${parsed.stats.update} update, ±${parsed.stats.replace} replace, -${parsed.stats.delete} destroy, ${parsed.stats.noop} unchanged`);
   console.log(`  Clouds    : ${parsed.providers.map(p => `${p.shortName} (${parsed.nodes.filter(n => n.providerId === p.id).length})`).join(', ') || 'none detected'}`);

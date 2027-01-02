@@ -1,4 +1,5 @@
 import { SAMPLE_PLANS, DEFAULT_SAMPLE_KEY } from './data/samplePlans.js';
+import { planNotice } from './parser/planStatus.js';
 import { parseTerraformPlan } from './parser/tfPlanParser.js';
 import { computeArchitectureLayout } from './canvas/layoutEngine.js';
 import { DiagramCanvas } from './canvas/DiagramCanvas.js';
@@ -49,6 +50,7 @@ export class App {
   initShell() {
     this.appContainer.innerHTML = `
       <div id="navbar-container"></div>
+      <p id="plan-notice" class="plan-notice" role="status"></p>
       
       <div class="main-workspace">
         <aside id="sidebar-container" class="sidebar"></aside>
@@ -231,6 +233,7 @@ export class App {
 
       // Render Navigation
       this.renderNavigation();
+      document.getElementById('plan-notice').textContent = planNotice(parsed);
 
       // Render Sidebar
       renderSidebar(this.sidebarContainer, {

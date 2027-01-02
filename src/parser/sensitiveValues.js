@@ -140,6 +140,8 @@ export function planForViewer(plan) {
   return {
     format_version: plan.format_version,
     terraform_version: plan.terraform_version,
+    errored: plan.errored,
+    complete: plan.complete,
     resource_changes: mapArray(plan.resource_changes, rc => (isObject(rc) ? { ...rc, change: changeForViewer(rc.change) } : rc)),
     planned_values: stateValues(plan.planned_values),
     prior_state: isObject(plan.prior_state) ? { values: stateValues(plan.prior_state.values) } : undefined,

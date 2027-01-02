@@ -27,6 +27,8 @@ tf_arch.render("plan.json", out="docs/architecture.svg", theme="light")
 
 summary = tf_arch.inspect("plan.json")
 summary["stats"]       # {'create': …, 'update': …, 'replace': …, 'delete': …, 'noop': …, 'total': …}
+summary["errored"]     # True when `terraform plan` failed: resources may be missing
+summary["complete"]    # False after an error, with `-target` or with deferred changes
 summary["providers"]   # [{'id': 'aws', 'shortName': 'AWS', …}, …]
 summary["resources"]   # address, type, provider, action, service, network, subnet, zone, region
 summary["edges"]       # inferred relationships
